@@ -1,0 +1,63 @@
+# Trading City workers. Each [workers.NAME] table inherits [defaults] and overrides what it needs.
+# Sizes here are deliberately small. The original ran 4 to 21 contracts; prove the rules first.
+
+[settings]
+quote_interval_sec = 5        # how often open options are re-quoted live (stops fire inside the minute)
+default_iv = 0.22             # replay-only: implied vol used to price options from the underlying
+sim_spread = 0.02             # replay-only: bid/ask width in dollars
+commission_per_contract = 0.0 # replay-only: per contract per side (Alpaca charges none; IBKR about 0.65)
+
+[settings.iv]                 # replay-only, per ticker
+QQQ = 0.22
+SPY = 0.16
+IWM = 0.24
+
+[settings.strike_step]        # nearest-strike rounding for the simulated broker
+QQQ = 1.0
+SPY = 1.0
+IWM = 1.0
+
+[defaults]
+dte = 0                       # 0 = same-day expiry, 1 = next day (the "1DTE" in his caption)
+contracts = 2
+stop_pct = 0.20               # hard stop 20% below entry (his two losers printed -17.7% and -25.3%)
+trail_start_pct = 0.10        # trail arms once up 10%
+trail_pct = 0.08              # exit 8% off the high-water mark ("rode the trail")
+max_hold_min = 90
+daily_loss_cap = 400
+daily_profit_goal = 800       # "profit brake hit · off duty"
+max_trades = 6
+start = "09:31"
+last_entry = "15:00"
+force_close = "15:50"
+cooldown_min = 3
+
+[workers."QQQ"]
+ticker = "QQQ"
+strategy = "ema50_cross"
+contracts = 2
+params = { sides = ["CALL"], charge_range_atr = 4.0 }
+
+[workers."QQQ OG"]
+ticker = "QQQ"
+strategy = "vwap_reclaim"
+contracts = 3
+params = { sides = ["CALL"], charge_range_atr = 3.0 }
+
+[workers."QQQ TREND"]
+ticker = "QQQ"
+strategy = "trend"
+contracts = 2
+params = { sides = ["CALL", "PUT"], charge_range_atr = 1.5 }
+
+[workers."SPY"]
+ticker = "SPY"
+strategy = "ema50_cross"
+contracts = 2
+params = { sides = ["CALL"], charge_range_atr = 4.0 }
+
+[workers."IWM"]
+ticker = "IWM"
+strategy = "buy_the_dip"
+contracts = 2
+params = { dip_atr = 0.5 }
