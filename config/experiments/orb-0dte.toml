@@ -1,0 +1,37 @@
+# Experiment C: same as B but 0DTE.
+[settings]
+quote_interval_sec = 5
+default_iv = 0.22
+sim_spread = 0.02
+[settings.iv]
+QQQ = 0.22
+SPY = 0.16
+IWM = 0.24
+[settings.strike_step]
+QQQ = 1.0
+SPY = 1.0
+IWM = 1.0
+[defaults]
+dte = 0
+contracts = 2
+stop_pct = 0.50
+trail_start_pct = 0.30
+trail_pct = 0.30
+max_hold_min = 150
+daily_loss_cap = 400
+daily_profit_goal = 1500
+max_trades = 2
+start = "09:46"
+last_entry = "14:30"
+force_close = "15:15"
+cooldown_min = 10
+blackout = ["11:30-13:45"]
+params = { trend_filter = true, confirm_atr = 0.15 }
+[workers."QQQ ORB"]
+ticker = "QQQ"
+strategy = "orb"
+params = { sides = ["CALL", "PUT"] }
+[workers."SPY ORB"]
+ticker = "SPY"
+strategy = "orb"
+params = { sides = ["CALL", "PUT"] }
