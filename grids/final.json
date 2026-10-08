@@ -1,0 +1,1 @@
+{"defaults": {}, "params": {}, "workers": {"QQQ": {"params": [{"sides": ["CALL"]}, {"sides": ["CALL", "PUT"]}]}, "SPY": {"strategy": ["ema50_cross", "og", "orb"], "params": [{"sides": ["CALL"]}, {"sides": ["CALL", "PUT"]}]}}}

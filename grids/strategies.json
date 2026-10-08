@@ -1,0 +1,1 @@
+{"defaults": {}, "params": {}, "workers": {"QQQ": {"strategy": ["ema50_cross", "og", "orb"]}, "QQQ TREND": {"strategy": ["trend", "orb"]}, "IWM": {"strategy": ["buy_the_dip", "ema50_cross", "orb"]}}}

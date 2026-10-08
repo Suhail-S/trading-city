@@ -1,0 +1,1 @@
+{"defaults": {}, "params": {"min_slope_atr": [0, 0.3, 0.6, 1.0], "slope_bars": [10, 30]}}

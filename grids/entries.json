@@ -1,0 +1,1 @@
+{"defaults": {}, "params": {"chop_filter": [false, true], "trend_filter": [false, true], "confirm_atr": [0, 0.15], "min_rel_volume": [0, 1.2]}}

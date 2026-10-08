@@ -1,0 +1,2 @@
+{"defaults": {"stop_pct": [0.2, 0.35, 0.5], "trail_start_pct": [0.15, 0.3], "trail_pct": [0.15, 0.3],
+              "take_profit_pct": [null, 0.6, 1.0], "max_hold_min": [45, 90]}, "params": {}}
