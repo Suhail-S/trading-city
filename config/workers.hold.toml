@@ -1,0 +1,65 @@
+# Trading City workers. His three triggers as three separate QQQ bots (EMA50 cross, VWAP cross, trend) plus any-trigger bots on SPY and IWM,
+# both directions, 1DTE, first hour only, with our wider exits and entry filters. Tested on Jan 2025 - Oct 2026 bars; see README "The first hour".
+# first hour only, with our wider exits and entry filters. Tested on Jan 2025 - Oct 2026 bars; see README "The first hour".
+# Sizes stay small until the paper account has proved the numbers.
+
+[settings]
+quote_interval_sec = 5
+default_iv = 0.22
+sim_spread = 0.02
+commission_per_contract = 0.0
+one_position_per_ticker = false # each QQQ bot runs a different signal, so each may hold its own position (tested Oct 14)
+
+[settings.iv]
+QQQ = 0.22
+SPY = 0.16
+IWM = 0.24
+
+[settings.strike_step]
+QQQ = 1.0
+SPY = 1.0
+IWM = 1.0
+
+[defaults]
+dte = 1                       # 1DTE: the only change that held up over 21 months (see README "The long test")
+contracts = 1                 # 1DTE contracts cost ~3x a 0DTE; one contract keeps a 50% stop (~$175) well inside the daily cap
+stop_pct = 0.50               # wide: a 20% stop on a 0DTE is inside one minute of noise
+trail_start_pct = 0.30        # let winners get bigger than losers before trailing
+trail_pct = 0.30
+take_profit_pct = 0.60
+max_hold_min = 90
+daily_loss_cap = 400
+daily_profit_goal = 800
+max_trades = 3                # fewer, better trades: spread and theta eat the rest
+start = "09:31"
+last_entry = "10:30"             # first hour only (see README "The first hour"); flat by force_close
+force_close = "11:00"           # first hour only: anything still open is flattened at 11:00
+cooldown_min = 5
+blackout = []                 # no lunch block needed: nothing trades after 10:30
+params = { trend_filter = true, confirm_atr = 0.15 }   # calls only above VWAP with a non-falling EMA50; close 0.15 ATR past the line
+
+[workers."QQQ"]
+ticker = "QQQ"
+strategy = "ema50_cross"      # candle closes across the 50 EMA
+params = { sides = ["CALL", "PUT"], charge_range_atr = 4.0 }
+
+[workers."QQQ OG"]
+ticker = "QQQ"
+strategy = "vwap_reclaim"     # candle closes across VWAP (the original "OG" trigger)
+contracts = 1
+params = { sides = ["CALL", "PUT"], charge_range_atr = 3.0 }
+
+[workers."QQQ TREND"]
+ticker = "QQQ"
+strategy = "trend"
+params = { sides = ["CALL", "PUT"], charge_range_atr = 1.5 }
+
+[workers."SPY"]
+ticker = "SPY"
+strategy = "og"
+params = { sides = ["CALL", "PUT"] }
+
+[workers."IWM"]
+ticker = "IWM"
+strategy = "og"
+params = { sides = ["CALL", "PUT"] }
