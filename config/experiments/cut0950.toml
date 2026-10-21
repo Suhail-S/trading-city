@@ -1,0 +1,61 @@
+# last entry 09:50
+# 15-min range break) in both directions, his exits (trail arms at +2%, sells 1.2% off the high, resting sell at +6%, stop 20%),
+# no cooldown, up to 10 shots in the first hour, 1DTE, one contract. Previous split setup: config/workers.split.toml.
+# first hour only, with our wider exits and entry filters. Tested on Jan 2025 - Oct 2026 bars; see README "The first hour".
+# Sizes stay small until the paper account has proved the numbers.
+
+[settings]
+stream = true                 # live bars from Alpaca's trade stream (free IEX feed); polling is the fallback
+quote_interval_sec = 2        # open positions re-quoted every 2 s so a tight trail can act in seconds
+default_iv = 0.22
+sim_spread = 0.02
+commission_per_contract = 0.0
+one_position_per_ticker = false # each QQQ bot runs a different signal, so each may hold its own position (tested Oct 14)
+
+[settings.iv]
+QQQ = 0.22
+SPY = 0.16
+IWM = 0.24
+
+[settings.strike_step]
+QQQ = 1.0
+SPY = 1.0
+IWM = 1.0
+
+[defaults]
+dte = 1                       # 1DTE: the only change that held up over 21 months (see README "The long test")
+contracts = 1                 # sized for a $5,000 account: one contract, QQQ may take two on a strong signal
+stop_pct = 0.18               # his Oct 19 loser exited at -17.8%
+trail_start_pct = 0.02        # his exit: once up 2%, sell when the gain stalls
+trail_pct = 0.012
+take_profit_pct = 0.06        # resting sell at +6% catches a spike
+max_hold_min = 30
+resting_target = true
+daily_loss_cap = 90           # per bot; QQQ overrides below. Together about 5% of $5,000 on the worst morning
+daily_profit_goal = 250       # his 5% profit lock, on $5,000
+max_trades = 10
+start = "09:31"
+last_entry = "09:50"
+force_close = "10:30"
+cooldown_min = 0              # no cooldown: the next bar can fire again
+blackout = []                 # no lunch block needed: nothing trades after 10:30
+params = { trend_filter = false, confirm_atr = 0.0 }   # no filters: his bots take every cross, either side
+
+[workers."QQQ"]
+ticker = "QQQ"
+strategy = "og"               # any one trigger: VWAP cross, EMA50 cross or opening-range break, either direction
+contracts = 1
+contracts_strong = 2          # two contracts when two or more triggers fire on the same bar
+daily_loss_cap = 150
+params = { sides = ["CALL", "PUT"] }
+
+[workers."SPY"]
+ticker = "SPY"
+strategy = "og"
+params = { sides = ["CALL", "PUT"] }
+
+[workers."IWM"]
+ticker = "IWM"
+strategy = "og"
+daily_loss_cap = 50
+params = { sides = ["CALL", "PUT"] }
