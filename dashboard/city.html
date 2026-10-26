@@ -1,0 +1,1319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Trading City</title>
+<style>
+  :root { --text:#f2f2f7; --text-2:#b9b9cc; --muted:#8484a0; --good:#2fd37a; --bad:#ff5a5a; --warn:#ffcf4a; --accent:#5ab6ff; --panel:rgba(14,12,34,.82); --line:rgba(255,255,255,.12); --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:#0b0820; color:var(--text); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow:hidden; }
+  canvas { display:block; }
+  #hud { position:fixed; inset:0; pointer-events:none; }
+  #hud > * { pointer-events:auto; }
+  .top { position:absolute; left:12px; right:12px; top:10px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .brand { font-weight:800; letter-spacing:.18em; font-size:15px; text-transform:uppercase; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:6px 12px; backdrop-filter: blur(8px); }
+  .pill { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:600; background:var(--panel); border:1px solid var(--line); color:var(--text-2); white-space:nowrap; backdrop-filter: blur(8px); }
+  .pill.live { color:var(--good); } .pill.live::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--good); box-shadow:0 0 8px var(--good); }
+  .pill.closed { color:var(--muted); } .pill.bad { color:var(--bad); }
+  .pill a, .pill button { color:inherit; text-decoration:none; background:none; border:0; font:inherit; cursor:pointer; padding:0; }
+  .pos { color:var(--good); } .neg { color:var(--bad); }
+  .cards { position:absolute; left:12px; right:12px; top:52px; display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; scrollbar-width:none; }
+  .card { flex:0 0 auto; min-width:128px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:6px 10px; cursor:pointer; backdrop-filter: blur(8px); }
+  .card.on { border-color: var(--accent); }
+  .card .n { font-weight:700; font-size:12px; letter-spacing:.04em; }
+  .card .n span { color:var(--warn); margin-right:4px; }
+  .card .s { font-size:11px; color:var(--text-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:170px; }
+  .card .p { font-weight:700; font-variant-numeric: tabular-nums; }
+  .card .p small { font-weight:500; color:var(--muted); margin-left:4px; }
+  .nav { position:absolute; right:12px; bottom:110px; display:flex; flex-direction:column; gap:6px; }
+  .nav button, .exit { background:var(--panel); border:1px solid var(--line); color:var(--text); border-radius:8px; padding:6px 10px; font-size:12px; cursor:pointer; backdrop-filter: blur(8px); text-align:left; }
+  .nav button:hover { border-color: var(--accent); }
+  .exit { position:absolute; left:50%; transform:translateX(-50%); bottom:118px; display:none; font-weight:700; padding:8px 16px; border-color:var(--accent); }
+  .exit.show { display:block; }
+  .ctl { position:absolute; left:50%; transform:translateX(-50%); bottom:160px; display:none; gap:8px; }
+  .ctl.show { display:flex; }
+  .ctl button { background:var(--panel); border:1px solid var(--line); color:var(--text); border-radius:8px; padding:8px 14px; font-size:12px; font-weight:700; cursor:pointer; backdrop-filter: blur(8px); }
+  .ctl button.warn { border-color:var(--warn); color:var(--warn); } .ctl button.bad { border-color:var(--bad); color:var(--bad); } .ctl button.good { border-color:var(--good); color:var(--good); }
+  .ctl button:disabled { opacity:.35; cursor:default; }
+  .help { position:absolute; left:12px; bottom:110px; font-size:11px; color:var(--muted); background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px 10px; max-width:260px; backdrop-filter: blur(8px); }
+  .days { position:absolute; left:0; right:0; bottom:44px; height:62px; display:flex; gap:6px; align-items:flex-end; padding:0 12px 6px; overflow-x:auto; scrollbar-width:none; background:linear-gradient(to top, rgba(8,6,24,.9), rgba(8,6,24,0)); }
+  .day { flex:0 0 auto; min-width:86px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:4px 8px; font-size:11px; cursor:pointer; }
+  .day.best { border-color: var(--warn); } .day.today { border-color: var(--accent); }
+  .day .d { color:var(--muted); } .day .v { font-weight:700; font-variant-numeric: tabular-nums; font-size:13px; }
+  .tape { position:absolute; left:0; right:0; bottom:0; height:44px; background:rgba(8,6,24,.92); border-top:1px solid var(--line); overflow:hidden; display:flex; align-items:center; font-family:var(--mono); font-size:12.5px; }
+  .tape .strip { display:inline-flex; gap:44px; white-space:nowrap; padding-left:100%; animation: roll 70s linear infinite; }
+  .tape .strip:hover { animation-play-state: paused; }
+  .tape .wn { color:var(--accent); }
+  @keyframes roll { to { transform: translateX(-100%); } }
+  .overlay { position:absolute; inset:0; background:rgba(6,4,20,.72); display:none; align-items:center; justify-content:center; padding:16px; backdrop-filter: blur(6px); }
+  .overlay.show { display:flex; }
+  .payroll { width:min(960px, 100%); background:rgba(16,12,40,.96); border:1px solid var(--line); border-radius:16px; padding:18px 20px 14px; text-align:center; box-shadow:0 0 60px rgba(90,182,255,.15); }
+  .payroll .k { font-size:12px; letter-spacing:.2em; color:var(--text-2); text-transform:uppercase; }
+  .payroll .big { font-size:46px; font-weight:800; font-variant-numeric: tabular-nums; text-shadow:0 0 24px currentColor; margin:2px 0; }
+  .payroll .sub { font-size:12px; color:var(--text-2); }
+  .payroll .best { color:var(--warn); font-weight:700; margin-top:6px; font-size:13px; }
+  .payroll .ws { font-size:12px; color:var(--text-2); margin-top:4px; display:flex; gap:14px; justify-content:center; flex-wrap:wrap; }
+  .payroll button { margin-top:10px; background:#5a46e8; color:#fff; border:0; border-radius:8px; padding:8px 18px; font-weight:600; cursor:pointer; }
+  svg { display:block; width:100%; height:auto; }
+  .grid line { stroke: rgba(255,255,255,.08); }
+  .axis text { fill: var(--muted); font-size:11px; }
+  .lbl { fill: var(--text-2); font-size:11px; font-weight:600; }
+  .tcards { width:min(1100px, 100%); max-height:88vh; overflow:auto; display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:12px; padding:4px; }
+  .tcard { background:rgba(16,12,40,.97); border:1.5px solid var(--line); border-radius:14px; padding:12px 14px; font-size:12.5px; }
+  .tcard.win { border-color:var(--good); box-shadow:0 0 18px rgba(47,211,122,.25); } .tcard.loss { border-color:var(--bad); box-shadow:0 0 18px rgba(255,90,90,.2); } .tcard.open { border-color:var(--warn); }
+  .tcard .h { display:flex; justify-content:space-between; font-weight:800; color:var(--warn); letter-spacing:.04em; }
+  .tcard .sub { color:var(--text-2); margin:2px 0 4px; } .tcard .sub b { color:var(--text); }
+  .tcard .big { font-size:30px; font-weight:800; margin:2px 0 8px; font-variant-numeric:tabular-nums; }
+  .tcard .row { display:flex; justify-content:space-between; padding:2px 0; border-top:1px solid rgba(255,255,255,.06); color:var(--text-2); }
+  .tcard .row b { color:var(--text); font-variant-numeric:tabular-nums; }
+  .tcards .x { grid-column:1/-1; text-align:center; } .tcards .x button { background:#5a46e8; color:#fff; border:0; border-radius:8px; padding:8px 18px; font-weight:600; cursor:pointer; }
+  .tcards h3 { grid-column:1/-1; margin:0; font-size:13px; letter-spacing:.15em; text-transform:uppercase; color:var(--text-2); }
+  .his { width:min(1100px, 100%); max-height:90vh; overflow:auto; background:rgba(16,12,40,.97); border:1px solid var(--line); border-radius:16px; padding:16px 18px; }
+  .his h2 { margin:0 0 6px; font-size:14px; letter-spacing:.15em; text-transform:uppercase; color:var(--warn); }
+  .his textarea { width:100%; height:110px; background:#0a0920; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; font:12px var(--mono); resize:vertical; }
+  .his .bar { display:flex; gap:8px; align-items:center; margin:8px 0 12px; flex-wrap:wrap; }
+  .his button { background:#5a46e8; color:#fff; border:0; border-radius:8px; padding:7px 14px; font-weight:600; cursor:pointer; }
+  .his button.ghost { background:var(--panel); border:1px solid var(--line); }
+  .his button.ghost.on { border-color:var(--accent); color:var(--accent); background:rgba(79,227,255,.12); }
+  .his select { background:#0a0920; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 8px; }
+  .his table { width:100%; border-collapse:collapse; font:12px var(--mono); }
+  .his th { text-align:left; color:var(--muted); font-weight:600; padding:4px 6px; border-bottom:1px solid var(--line); font-size:11px; letter-spacing:.06em; }
+  .his td { padding:4px 6px; border-bottom:1px solid rgba(255,255,255,.05); white-space:nowrap; }
+  .his td.r, .his th.r { text-align:right; }
+  .his tr.ours td { background:rgba(79,227,255,.10); } .his tr.his td { background:rgba(255,207,74,.07); }
+  .his .tag { display:inline-block; padding:1px 7px; border-radius:999px; font-size:10px; font-weight:800; letter-spacing:.06em; margin-right:6px; }
+  .his .tag.him { background:rgba(255,207,74,.22); color:var(--warn); } .his .tag.us { background:rgba(79,227,255,.22); color:var(--accent); }
+  .his .legend { font-size:12px; color:var(--text-2); margin:0 0 8px; }
+  .his table.sumtab { width:auto; min-width:60%; margin:0 0 14px; font:13px system-ui, sans-serif; } .his table.sumtab td, .his table.sumtab th { padding:5px 14px; } .his table.sumtab th { text-align:left; color:var(--text-2); font-weight:600; font-size:12px; text-transform:none; letter-spacing:0; } .his table.sumtab th.r { text-align:right; }
+  .his .sum { display:flex; gap:18px; flex-wrap:wrap; margin:8px 0; font-size:13px; } .his .sum b { font-variant-numeric:tabular-nums; }
+  .bigchart { width:min(1400px, 100%); max-height:94vh; display:flex; flex-direction:column; background:rgba(10,9,30,.98); border:1px solid var(--line); border-radius:16px; padding:10px; }
+  .bigchart canvas { width:100%; height:auto; max-height:calc(94vh - 70px); object-fit:contain; display:block; border-radius:10px; }
+  .bigchart .bar { display:flex; justify-content:space-between; align-items:center; padding:8px 4px 0; color:var(--text-2); font-size:13px; }
+  .bigchart button { background:var(--panel); border:1px solid var(--line); color:var(--text); border-radius:8px; padding:6px 14px; cursor:pointer; }
+  #fade { position:fixed; inset:0; background:#05040f; opacity:0; pointer-events:none; transition:opacity .28s ease; z-index:5; }
+  #fade.on { opacity:1; }
+  #loading { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--text-2); font-size:13px; letter-spacing:.1em; }
+  .pill b { color:var(--text); font-weight:700; }
+  .phoneonly { display:none; }
+  @media (max-width: 1024px) {  /* tablet */
+    .help { display:none; }
+    .nav button { padding:5px 8px; font-size:11px; }
+  }
+  @media (max-width: 760px) {   /* phone */
+    body { font-size:13px; }
+    .top { gap:5px; top:6px; left:8px; right:8px; }
+    .brand { font-size:12px; padding:4px 8px; letter-spacing:.12em; }
+    .pill { font-size:11px; padding:3px 7px; }
+    .pill.deskonly { display:none; }
+    .cards { left:8px; right:8px; gap:6px; }
+    .card { min-width:104px; padding:5px 8px; }
+    .card .n { font-size:11px; } .card .s { font-size:10px; max-width:120px; } .card .p { font-size:13px; }
+    .card .p small { display:block; margin:0; font-size:10px; }
+    .nav { right:8px; left:8px; bottom:100px; flex-direction:row; flex-wrap:wrap; gap:4px; justify-content:center; }
+    .nav button { padding:5px 9px; font-size:11px; }
+    .ctl { bottom:150px; gap:6px; } .ctl button { padding:7px 10px; font-size:11px; }
+    .exit { bottom:190px; }
+    .days { bottom:36px; height:54px; padding:0 8px 4px; }
+    .day { min-width:74px; padding:3px 6px; font-size:10px; } .day .v { font-size:12px; }
+    .tape { height:36px; font-size:11.5px; }
+    .phoneonly { display:inline-flex; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="loading">BUILDING THE CITY…</div>
+<div id="fade"></div>
+<div id="hud">
+  <div class="top">
+    <div class="brand">Trading City</div>
+    <span class="pill closed" id="market">connecting</span>
+    <span class="pill" id="clock">—</span>
+    <span class="pill" id="vault">vault —</span>
+    <span class="pill" id="today">today —</span>
+    <span class="pill" id="open">open —</span>
+    <span class="pill deskonly" id="hisSize" title="Today's closed + open P&L multiplied up to his 38 contracts per trade. Same trades, his size.">at 38× —</span>
+    <span class="pill"><button type="button" id="pauseAll" title="No new entries on any bot">⏸ pause all</button></span>
+    <span class="pill"><button type="button" id="resumeAll">▶ resume all</button></span>
+    <span class="pill deskonly"><button type="button" id="bloom">glow: on</button></span>
+    <span class="pill deskonly"><a href="/index.html">flat view</a></span>
+    <span class="pill phoneonly"><a href="/index.html">list</a></span>
+  </div>
+  <div class="cards" id="cards"></div>
+  <div class="help" id="help">Drag to look · scroll to zoom · WASD / arrows to walk · Q E up/down · click a tower to go inside · click the vault for payroll · keys 1–5 jump to a worker, 0 outside</div>
+  <div class="ctl" id="ctl"><button type="button" id="btnPause">⏸ Pause this bot</button><button type="button" id="btnClose">✋ Close position by hand</button></div>
+  <button type="button" class="exit" id="exit">⌂ Leave the building</button>
+  <div class="nav" id="nav"></div>
+  <div class="days" id="days"></div>
+  <div class="tape"><div class="strip" id="tape"></div></div>
+  <div class="overlay" id="overlay"><div class="payroll" id="payroll"></div></div>
+  <div class="overlay" id="tradesOverlay"><div class="tcards" id="tcards"></div></div>
+  <div class="overlay" id="hisOverlay"><div class="his" id="his"></div></div>
+  <div class="overlay" id="chartOverlay"><div class="bigchart"><canvas id="bigCanvas" width="1600" height="900"></canvas><div class="bar"><span id="bigTitle"></span><button type="button" class="ghost" id="bigClose">Close</button></div></div></div>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+
+// ---------- helpers ----------
+const $ = (s) => document.querySelector(s);
+const fmt$ = (v) => (v < 0 ? "−" : v > 0 ? "+" : "") + "$" + Math.abs(Math.round(v)).toLocaleString();
+const cls = (v) => (v > 0 ? "pos" : v < 0 ? "neg" : "");
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const hm = (iso) => { const m = /T(\d\d:\d\d)/.exec(iso || ""); return m ? m[1] : ""; };
+const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const dayLabel = (d) => { const [y, m, dd] = d.split("-").map(Number); return `${WD[new Date(y, m - 1, dd).getDay()]} ${m}/${dd}`; };
+const COL = { good: 0x2fd37a, bad: 0xff5a5a, warn: 0xffcf4a, cyan: 0x4fe3ff, violet: 0x7a5cff, white: 0xffffff };
+const C = { good: "#2fd37a", bad: "#ff7a7a", warn: "#ffcf4a", cyan: "#4fe3ff", text: "#e8e8f8", muted: "#8484a0", bg: "#05051a" };
+const pnlColor = (v) => (v > 0 ? C.good : v < 0 ? C.bad : C.text);
+
+// ---------- scene ----------
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x120a3a);
+scene.fog = new THREE.Fog(0x120a3a, 90, 200);
+const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 400);
+const OVERVIEW = { pos: new THREE.Vector3(0, 26, 60), target: new THREE.Vector3(0, 4, 0) };
+const isPhone = () => Math.min(innerWidth, innerHeight) < 760;
+function fitCamera() {  // portrait phones need a wider lens and a longer step back to see the plaza and towers
+  const portrait = innerHeight > innerWidth;
+  camera.fov = portrait ? 72 : 55;
+  OVERVIEW.pos.set(0, portrait ? 40 : 36, portrait ? 100 : 86);
+  OVERVIEW.target.set(0, portrait ? 8 : 6, 0);
+  camera.updateProjectionMatrix();
+  placeCards();
+}
+// the top bar wraps onto several rows on a phone and its height changes as pills update: keep the cards just under it
+function placeCards() { const top = document.querySelector(".top"); if (top) document.querySelector(".cards").style.top = (top.getBoundingClientRect().bottom + 6) + "px"; }
+if (window.ResizeObserver) new ResizeObserver(placeCards).observe(document.querySelector(".top"));
+fitCamera();
+camera.position.copy(OVERVIEW.pos);
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+document.body.prepend(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(OVERVIEW.target);
+controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.maxPolarAngle = Math.PI / 2 - 0.03; controls.minDistance = 1.2; controls.maxDistance = 140;
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.45, 0.7);
+composer.addPass(bloom);
+let bloomOn = !isPhone();   // the glow pass is heavy on phones; the button still turns it on
+$("#bloom").textContent = "glow: " + (bloomOn ? "on" : "off");
+$("#bloom").onclick = () => { bloomOn = !bloomOn; $("#bloom").textContent = "glow: " + (bloomOn ? "on" : "off"); };
+
+scene.add(new THREE.HemisphereLight(0x8c7cff, 0x1a0f4a, 0.9));
+const key = new THREE.DirectionalLight(0xb9b0ff, 0.6); key.position.set(30, 60, 20); scene.add(key);
+
+// floor + glowing grid + sky backdrop
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshStandardMaterial({ color: 0x0e0a2c, roughness: 1 }));
+floor.rotation.x = -Math.PI / 2; scene.add(floor);
+const grid = new THREE.GridHelper(600, 150, 0x4a3cff, 0x2a1e9a);
+grid.material.transparent = true; grid.material.opacity = 0.55; grid.position.y = 0.02; scene.add(grid);
+{
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(300, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: {},
+      vertexShader: `varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+      fragmentShader: `varying vec3 p; void main(){ float h = clamp(p.y/300.0, 0.0, 1.0); vec3 c = mix(vec3(0.42,0.16,0.85), vec3(0.06,0.03,0.2), pow(h, 0.55)); gl_FragColor = vec4(c,1.0); }` }));
+  scene.add(sky);
+}
+
+function windowTexture(w, h, lit = 0.35, tint = "#ffd98a", seed = 1) {
+  const c = document.createElement("canvas"); c.width = 64 * w; c.height = 64 * h;
+  const g = c.getContext("2d"); g.fillStyle = "#07061a"; g.fillRect(0, 0, c.width, c.height);
+  let s = seed * 9301 + 49297; const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+  for (let y = 0; y < h * 4; y++) for (let x = 0; x < w * 4; x++) {
+    if (rnd() < lit) { g.fillStyle = rnd() < 0.2 ? "#4fe3ff" : tint; g.globalAlpha = 0.6 + rnd() * 0.4; g.fillRect(x * 16 + 4, y * 16 + 4, 8, 9); }
+  }
+  g.globalAlpha = 1;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+function building(w, h, d, seed, lit = 0.35) {
+  const tex = windowTexture(Math.max(1, Math.round(w)), Math.max(1, Math.round(h)), lit, "#ffd98a", seed);
+  const mat = new THREE.MeshStandardMaterial({ color: 0x0c0a28, roughness: 0.9, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 1.1 });
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.y = h / 2; return m;
+}
+// (the random background skyline was removed: cleaner, and the billboards are the backdrop now)
+
+// plaza + vault
+const plaza = new THREE.Group(); scene.add(plaza);
+plaza.add(new THREE.Mesh(new THREE.CylinderGeometry(15, 15, 0.3, 64), new THREE.MeshStandardMaterial({ color: 0x1b1550, roughness: 0.8 })));
+const ring = new THREE.Mesh(new THREE.TorusGeometry(15, 0.14, 8, 96), new THREE.MeshBasicMaterial({ color: 0x8fe9ff }));
+ring.rotation.x = Math.PI / 2; ring.position.y = 0.35; plaza.add(ring);
+for (let i = 0; i < 28; i++) {
+  const a = (i / 28) * Math.PI * 2;
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.2, 6), new THREE.MeshStandardMaterial({ color: 0x9aa0ff }));
+  post.position.set(Math.cos(a) * 15, 0.9, Math.sin(a) * 15); plaza.add(post);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  lamp.position.set(Math.cos(a) * 15, 1.55, Math.sin(a) * 15); plaza.add(lamp);
+}
+for (let i = 0; i < 6; i++) {
+  const a = (i / 6) * Math.PI * 2 + 0.3;
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.9, 12), new THREE.MeshStandardMaterial({ color: 0x4fe3ff, emissive: 0x1ba9c9, emissiveIntensity: 0.8 }));
+  cone.position.set(Math.cos(a) * 9.5, 0.6, Math.sin(a) * 9.5); plaza.add(cone);
+}
+// cars on the ring road
+const cars = [];
+for (let i = 0; i < 14; i++) {
+  const car = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.18, 0.26), new THREE.MeshBasicMaterial({ color: i % 3 ? 0xfff3b0 : 0xff6a6a }));
+  car.userData.a = (i / 14) * Math.PI * 2; car.userData.r = 16.1 + (i % 2) * 0.5; car.userData.v = (i % 2 ? -1 : 1) * (0.35 + (i % 3) * 0.08);
+  plaza.add(car); cars.push(car);
+}
+// strategy signs on the skyline, like his BUY THE DIP / VWAP / THETA GANG boards
+[["EMA50", "#4fe3ff", 3.3, 78, 36], ["VWAP", "#ffcf4a", 2.55, 80, 38], ["ORB", "#ffb347", 4.3, 80, 36], ["1DTE", "#b39dff", 3.85, 82, 40], ["FIRST HOUR", "#ff6a9a", 0.0, 84, 38], ["EITHER WAY", "#2fd37a", 5.6, 82, 40]].forEach(([text, color, a, r, h]) => {
+  const sp = textSprite([{ text, bold: true, size: 64, color }], { w: 640, h: 150, scale: 4 });
+  sp.position.set(Math.cos(a) * r, h, Math.sin(a) * r); scene.add(sp);
+});
+const vault = new THREE.Group(); plaza.add(vault);
+const vaultSteps = new THREE.Mesh(new THREE.CylinderGeometry(6.4, 7.2, 0.8, 48), new THREE.MeshStandardMaterial({ color: 0x2a2060, roughness: 0.7 })); vaultSteps.position.y = 0.55; vault.add(vaultSteps);
+const vaultBase = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.2, 4.2, 32), new THREE.MeshStandardMaterial({ color: 0xd98a3a, emissive: 0xff9a3a, emissiveIntensity: 0.5, roughness: 0.5 }));
+vaultBase.position.y = 3.0; vault.add(vaultBase);
+for (let i = 0; i < 18; i++) { const a = (i / 18) * Math.PI * 2; const col = new THREE.Mesh(new THREE.BoxGeometry(0.5, 4.2, 0.5), new THREE.MeshBasicMaterial({ color: 0xfff1d6 })); col.position.set(Math.cos(a) * 5.3, 3.0, Math.sin(a) * 5.3); vault.add(col); }
+const cornice = new THREE.Mesh(new THREE.CylinderGeometry(5.8, 5.8, 0.4, 32), new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xffc070, emissiveIntensity: 0.5 })); cornice.position.y = 5.3; vault.add(cornice);
+const dome = new THREE.Mesh(new THREE.SphereGeometry(5.4, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff6e0, emissiveIntensity: 1.1, roughness: 0.3 }));
+dome.position.y = 5.5; vault.add(dome);
+const vaultLight = new THREE.PointLight(0xffe2b0, 60, 60, 1.6); vaultLight.position.y = 9; vault.add(vaultLight);
+vault.traverse((o) => { o.userData.kind = "vault"; });
+
+// ---------- text sprites & canvas screens ----------
+function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function textSprite(lines, opts = {}) {
+  const W = opts.w || 512, H = opts.h || 160, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+  sp.material.map.colorSpace = THREE.SRGBColorSpace;
+  sp.scale.set((opts.scale || 6) * (W / H), opts.scale || 6, 1);
+  sp.userData.draw = (ls) => {
+    const g = c.getContext("2d"); g.clearRect(0, 0, W, H);
+    g.fillStyle = "rgba(10,8,30,.82)"; roundRect(g, 6, 6, W - 12, H - 12, 18); g.fill();
+    g.strokeStyle = "rgba(255,255,255,.18)"; g.lineWidth = 2; g.stroke();
+    let y = 20; g.textAlign = "center";
+    ls.forEach((l) => { g.font = `${l.bold ? "700" : "500"} ${l.size || 34}px system-ui, sans-serif`; g.fillStyle = l.color || "#fff"; y += (l.size || 34); g.fillText(l.text, W / 2, y); y += 8; });
+    sp.material.map.needsUpdate = true;
+  };
+  sp.userData.draw(lines); return sp;
+}
+function screen(w, h, cw = 1024, ch = 608) {
+  const c = document.createElement("canvas"); c.width = cw; c.height = ch;
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const g = new THREE.Group();
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, h + 0.16, 0.1), new THREE.MeshStandardMaterial({ color: 0x0a0a1a, roughness: 0.4 }));
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
+  face.position.z = 0.06; g.add(frame, face);
+  const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.12, 0.5, 8), new THREE.MeshStandardMaterial({ color: 0x8c96ff, metalness: 0.6, roughness: 0.3 }));
+  stand.position.y = -h / 2 - 0.25; g.add(stand);
+  g.userData = { canvas: c, tex };
+  return g;
+}
+function header(g, c, title, right) {
+  g.fillStyle = C.bg; g.fillRect(0, 0, c.width, c.height);
+  g.textBaseline = "alphabetic"; g.textAlign = "left";
+  g.fillStyle = C.good; g.font = "800 42px system-ui, sans-serif"; g.fillText(title, 36, 62);
+  g.fillStyle = C.muted; g.font = "600 22px system-ui, sans-serif"; g.textAlign = "right"; g.fillText(right, c.width - 32, 58);
+  g.font = "500 16px ui-monospace, Menlo, monospace"; g.fillStyle = "rgba(255,255,255,.35)"; g.fillText(new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Dubai", hour12: false }) + " Dubai", c.width - 32, 34); g.textAlign = "left";
+  g.textAlign = "left";
+  g.fillStyle = "rgba(255,255,255,.12)"; g.fillRect(36, 80, c.width - 72, 2);
+}
+function drawScanner(mon, w, lastTrade) {
+  const c = mon.userData.canvas, g = c.getContext("2d"), cfg = w.config || {};
+  const rules = cfg.resting_target ? `PROFIT LOCK ${Math.round((cfg.take_profit_pct || 0) * 100)}% ON · STOP ${Math.round(cfg.stop_pct * 100)}% · BRAKE $${cfg.daily_loss_cap}` : `TARGET ${cfg.take_profit_pct ? Math.round(cfg.take_profit_pct * 100) + "%" : "trail"} · STOP ${Math.round(cfg.stop_pct * 100)}% · BRAKE $${cfg.daily_loss_cap}`;
+  header(g, c, "SIGNAL SCANNER", rules);
+  g.fillStyle = C.muted; g.font = "600 20px system-ui, sans-serif"; g.textAlign = "right"; g.fillText(`${w.ticker} ${w.price ? w.price.toFixed(2) : ""} · ${hm(w.ts)} ET`, c.width - 32, 118); g.textAlign = "left";
+  g.fillStyle = C.text; g.font = "600 28px system-ui, sans-serif"; g.fillText(w.signal?.label || "—", 36, 125);
+  const pct = Math.round((w.signal?.charge || 0) * 100), inTrade = w.status === "in_trade";
+  if (inTrade && w.position) {
+    // his red/green banner: FIRED! ▼ PUT ×1 @ 3.69 / WINNING +$126 · QQQ 749.00 → 748.94
+    const p = w.position, pnl = w.open_pnl || 0, col = p.side === "CALL" ? "#1f7a46" : "#a8323e";
+    g.fillStyle = col; roundRect(g, 36, 142, c.width - 72, 112, 10); g.fill();
+    g.fillStyle = "#fff"; g.font = "800 34px ui-monospace, Menlo, monospace";
+    g.fillText(`FIRED! ${p.side === "CALL" ? "▲" : "▼"} ${p.side} ×${p.qty} @ ${p.entry.toFixed(2)}${p.resting ? "  🔒" : ""}`, 56, 188);
+    g.font = "800 30px ui-monospace, Menlo, monospace"; g.fillStyle = pnl >= 0 ? "#b8ffd0" : "#ffd0d0";
+    g.fillText(`${pnl >= 0 ? "WINNING" : "LOSING"} ${fmt$(pnl)} · ${w.ticker} ${p.underlying_entry ? p.underlying_entry.toFixed(2) : "?"} → ${w.price ? w.price.toFixed(2) : "?"} · mark ${(p.mark || 0).toFixed(2)}`, 56, 232);
+  } else if (lastTrade) {
+    // his CLOSED banner after the trade
+    const col = lastTrade.pnl >= 0 ? "#1f7a46" : "#a8323e";
+    g.strokeStyle = lastTrade.pnl >= 0 ? C.good : C.bad; g.lineWidth = 3; roundRect(g, 36, 142, c.width - 72, 112, 10); g.stroke();
+    g.fillStyle = lastTrade.pnl >= 0 ? C.good : C.bad; g.font = "800 36px ui-monospace, Menlo, monospace"; g.fillText(`CLOSED ${fmt$(lastTrade.pnl)}`, 56, 190);
+    g.fillStyle = C.text; g.font = "700 28px ui-monospace, Menlo, monospace"; g.fillText(`${lastTrade.how} · ${(lastTrade.ret * 100).toFixed(1)}% · held ${lastTrade.held_min}m`, 56, 232);
+    g.fillStyle = "#153b2a"; g.fillRect(36, 262, 600, 14); g.fillStyle = C.good; g.fillRect(36, 262, 600 * pct / 100, 14);
+    g.fillStyle = C.muted; g.font = "600 18px system-ui, sans-serif"; g.fillText(w.status === "off_duty" ? "OFF DUTY · " + (w.off_reason || "").toUpperCase() : pct + "% CHARGED for the next one", 650, 275);
+  } else {
+    g.fillStyle = "#153b2a"; g.fillRect(36, 145, 600, 40);
+    g.fillStyle = C.good; g.fillRect(36, 145, 600 * pct / 100, 40);
+    g.fillStyle = "#fff"; g.font = "800 26px system-ui, sans-serif";
+    g.fillText(w.status === "off_duty" ? "OFF DUTY · " + (w.off_reason || "").toUpperCase() : pct + "% CHARGED", 50, 174);
+  }
+  g.fillStyle = C.cyan; g.font = "800 30px system-ui, sans-serif"; g.fillText("THOUGHTS", 36, 320);
+  g.font = "500 24px ui-monospace, Menlo, Consolas, monospace";
+  const lines = (w.thoughts || []).slice(-8).reverse();
+  lines.forEach((t, i) => {
+    const y = 356 + i * 31, time = t.slice(0, 5), rest = t.slice(7);
+    g.fillStyle = "#fff"; g.fillText(time, 36, y);
+    g.fillStyle = /\+\$|\+[0-9]|rode|take profit/.test(rest) ? C.good : /stopped|-\$|-[0-9]|failed|lost/.test(rest) ? C.bad : C.text;
+    g.fillText(rest.length > 56 ? rest.slice(0, 55) + "…" : rest, 130, y);
+  });
+  if (!lines.length) { g.fillStyle = C.muted; g.fillText("quiet so far…", 36, 360); }
+  mon.userData.tex.needsUpdate = true;
+}
+function drawTrades(mon, w, trades, todayKey) {
+  const c = mon.userData.canvas, g = c.getContext("2d");
+  const mine = trades.filter((t) => t.worker === w.name);
+  const today = mine.filter((t) => t.day === todayKey);
+  const tp = today.reduce((a, t) => a + t.pnl, 0), tw = today.filter((t) => t.pnl > 0).length;
+  header(g, c, "TRADE LOG", `${w.name}`);
+  g.fillStyle = C.text; g.font = "700 26px system-ui, sans-serif";
+  g.fillText("today", 36, 122); g.fillStyle = pnlColor(tp); g.fillText(fmt$(tp), 120, 122);
+  g.fillStyle = C.muted; g.font = "600 22px system-ui, sans-serif";
+  g.fillText(`${today.length} closed · ${tw} wins${w.position ? " · 1 open" : ""}`, 260, 122);
+  const cols = [[36, "TIME"], [225, "SIDE"], [335, "QTY"], [400, "IN"], [490, "OUT"], [580, "HELD"], [665, "CLOSED"], [860, "P&L"]];
+  g.fillStyle = C.muted; g.font = "700 18px system-ui, sans-serif";
+  cols.forEach(([x, t]) => { g.textAlign = x === 860 ? "right" : "left"; g.fillText(t, x === 860 ? c.width - 32 : x, 160); });
+  g.fillStyle = "rgba(255,255,255,.1)"; g.fillRect(36, 170, c.width - 72, 1);
+  g.font = "500 22px ui-monospace, Menlo, Consolas, monospace";
+  let row = 0;
+  if (w.position) {   // the live trade first, in yellow
+    const p = w.position, y = 200, held = Math.max(0, Math.round((Date.now() - new Date(p.entry_ts).getTime()) / 60000));
+    g.textAlign = "left"; g.fillStyle = C.warn;
+    g.fillText("today " + hm(p.entry_ts), 36, y);
+    g.fillStyle = p.side === "CALL" ? C.good : C.bad; g.fillText((p.side === "CALL" ? "▲" : "▼") + " " + p.side, 225, y);
+    g.fillStyle = C.warn;
+    g.fillText(String(p.qty), 335, y); g.fillText(p.entry.toFixed(2), 400, y); g.fillText((p.mark || 0).toFixed(2) + "*", 490, y); g.fillText(held + "m", 580, y);
+    g.fillText("OPEN · mark " + (p.mark || 0).toFixed(2) + (p.trail_armed ? " · trail armed" : ""), 665, y);
+    g.textAlign = "right"; g.fillStyle = pnlColor(w.open_pnl || 0); g.fillText(fmt$(w.open_pnl || 0), c.width - 32, y);
+    row = 1;
+  }
+  mine.slice(0, 4 - row).forEach((t, i) => {
+    const y = 200 + (i + row) * 33;
+    g.textAlign = "left"; g.fillStyle = t.day === todayKey ? C.text : C.muted;
+    g.fillText((t.day === todayKey ? "today " : t.day.slice(5).replace("-", "/") + "  ") + hm(t.entry_ts), 36, y);
+    g.fillStyle = t.side === "CALL" ? C.good : C.bad; g.fillText((t.side === "CALL" ? "▲" : "▼") + " " + t.side, 225, y);
+    g.fillStyle = C.text;
+    g.fillText(String(t.qty), 335, y); g.fillText(t.entry_price.toFixed(2), 400, y); g.fillText(t.exit_price.toFixed(2), 490, y); g.fillText(t.held_min + "m", 580, y);
+    g.fillText(t.how.length > 19 ? t.how.slice(0, 18) + "…" : t.how, 665, y);
+    g.textAlign = "right"; g.fillStyle = pnlColor(t.pnl); g.fillText(fmt$(t.pnl), c.width - 32, y);
+  });
+  if (!mine.length) { g.textAlign = "left"; g.fillStyle = C.muted; g.fillText("no trades yet", 36, 205); }
+  mon.userData.tex.needsUpdate = true;
+}
+function drawPerformance(mon, w, days, trades) {
+  const c = mon.userData.canvas, g = c.getContext("2d");
+  const mine = trades.filter((t) => t.worker === w.name);
+  const rows = days.map((d) => ({ day: d.day, pnl: d.workers?.[w.name] || 0 })).filter((r) => r.pnl !== 0 || days.length <= 3).slice(-15);
+  const total = days.reduce((a, d) => a + (d.workers?.[w.name] || 0), 0);
+  const wins = mine.filter((t) => t.pnl > 0), losses = mine.filter((t) => t.pnl <= 0);
+  const gw = wins.reduce((a, t) => a + t.pnl, 0), gl = -losses.reduce((a, t) => a + t.pnl, 0);
+  header(g, c, "PERFORMANCE", `${days.length} trading days`);
+  g.font = "800 44px system-ui, sans-serif"; g.fillStyle = pnlColor(total); g.fillText(fmt$(total), 36, 132);
+  g.fillStyle = C.muted; g.font = "600 20px system-ui, sans-serif"; g.fillText("earned (closed)", 36, 158);
+  const stats = [["win rate", mine.length ? Math.round(100 * wins.length / mine.length) + "%" : "—"], ["avg win", wins.length ? fmt$(gw / wins.length) : "—"], ["avg loss", losses.length ? fmt$(-gl / losses.length) : "—"], ["profit factor", gl ? (gw / gl).toFixed(2) : (gw ? "∞" : "—")], ["trades", String(mine.length)]];
+  stats.forEach(([k, v], i) => { const x = 330 + i * 136; g.fillStyle = C.muted; g.font = "600 17px system-ui, sans-serif"; g.fillText(k, x, 105); g.fillStyle = C.text; g.font = "700 26px system-ui, sans-serif"; g.fillText(v, x, 138); });
+  // daily bars
+  const bx = 36, by = 185, bw = c.width - 72, bh = 210;
+  g.fillStyle = "rgba(255,255,255,.04)"; g.fillRect(bx, by, bw, bh);
+  if (rows.length) {
+    const maxAbs = Math.max(1, ...rows.map((r) => Math.abs(r.pnl))), slot = bw / rows.length, zero = by + bh / 2;
+    g.fillStyle = "rgba(255,255,255,.25)"; g.fillRect(bx, zero, bw, 1);
+    rows.forEach((r, i) => {
+      const h = (Math.abs(r.pnl) / maxAbs) * (bh / 2 - 14), x = bx + i * slot + slot * 0.15, wdt = slot * 0.7;
+      g.fillStyle = r.pnl >= 0 ? C.good : C.bad; g.fillRect(x, r.pnl >= 0 ? zero - h : zero, wdt, Math.max(2, h));
+      g.fillStyle = C.muted; g.font = "500 15px system-ui, sans-serif"; g.textAlign = "center"; g.fillText(r.day.slice(5).replace("-", "/"), x + wdt / 2, by + bh + 20);
+      g.fillStyle = C.text; g.font = "600 15px system-ui, sans-serif"; g.fillText(fmt$(r.pnl), x + wdt / 2, r.pnl >= 0 ? zero - h - 6 : zero + h + 16);
+    });
+    g.textAlign = "left";
+  } else { g.fillStyle = C.muted; g.font = "500 22px system-ui, sans-serif"; g.fillText("no closed days yet", bx + 16, by + 40); }
+  // rules
+  const cfg = w.config || {};
+  g.fillStyle = C.cyan; g.font = "800 24px system-ui, sans-serif"; g.fillText("RULES", 36, 455);
+  g.fillStyle = C.text; g.font = "500 20px ui-monospace, Menlo, Consolas, monospace";
+  const p = cfg.params || {};
+  const lines = [
+    `${cfg.strategy} · ${(p.sides || ["CALL"]).join("/")} · ${cfg.dte === 0 ? "0DTE" : cfg.dte + "DTE"} · ${cfg.contracts} contract${cfg.contracts === 1 ? "" : "s"}`,
+    `stop ${Math.round(cfg.stop_pct * 100)}% · target ${cfg.take_profit_pct ? Math.round(cfg.take_profit_pct * 100) + "%" : "none"} · trail from +${Math.round(cfg.trail_start_pct * 100)}% / ${Math.round(cfg.trail_pct * 100)}% back · ${cfg.max_hold_min}m max`,
+    `${cfg.max_trades} trades/day · ${cfg.start}–${cfg.last_entry} · blackout ${(cfg.blackout || []).join(", ") || "none"} · cap −$${cfg.daily_loss_cap} / goal +$${cfg.daily_profit_goal}`,
+    `filters: ${p.trend_filter ? "trend " : ""}${p.confirm_atr ? "confirm " + p.confirm_atr + " ATR " : ""}${p.chop_filter ? "chop " : ""}${!p.trend_filter && !p.confirm_atr && !p.chop_filter ? "none" : ""}`,
+  ];
+  lines.forEach((l, i) => g.fillText(l, 36, 488 + i * 28));
+  mon.userData.tex.needsUpdate = true;
+}
+
+// ---------- charts drawn on canvases ----------
+const tsIndex = (bars, iso) => { // index of the bar containing this time
+  if (!bars.length || !iso) return -1;
+  const t = iso.slice(11, 16); let best = -1;
+  bars.forEach((b, i) => { if (b.t.slice(11, 16) <= t) best = i; });
+  return best;
+};
+function drawPrice(g, r, bars, opts = {}) {
+  const hits = opts.hits;   // optional array: marker hit areas get pushed here as {x, y, r, trade, kind}
+  // r = {x,y,w,h}; bars = [{t,o,h,l,c,vwap,ema50}]; opts.trades = trades to mark; opts.title; opts.big
+  g.save(); g.beginPath(); g.rect(r.x, r.y, r.w, r.h); g.clip();
+  g.fillStyle = "rgba(255,255,255,.03)"; g.fillRect(r.x, r.y, r.w, r.h);
+  if (!bars || bars.length < 2) { g.fillStyle = C.muted; g.font = "500 22px system-ui, sans-serif"; g.fillText("waiting for today's bars…", r.x + 16, r.y + 40); g.restore(); return; }
+  const padL = 8, padR = 78, padT = opts.title ? 44 : 12, padB = 26;
+  const X0 = r.x + padL, X1 = r.x + r.w - padR, Y0 = r.y + padT, Y1 = r.y + r.h - padB;
+  const vals = []; bars.forEach((b) => { vals.push(b.c); if (b.vwap) vals.push(b.vwap); if (b.ema50) vals.push(b.ema50); });
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * 0.08 || 0.5; lo -= pad; hi += pad;
+  const n = Math.max(bars.length, 60), x = (i) => X0 + (X1 - X0) * i / (n - 1), y = (v) => Y1 - (v - lo) / (hi - lo) * (Y1 - Y0);
+  g.strokeStyle = "rgba(255,255,255,.08)"; g.lineWidth = 1; g.font = "500 14px system-ui, sans-serif"; g.textAlign = "left";
+  for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4, yy = y(v); g.beginPath(); g.moveTo(X0, yy); g.lineTo(X1, yy); g.stroke(); g.fillStyle = C.muted; g.fillText(v.toFixed(2), X1 + 8, yy + 5); }
+  bars.forEach((b, i) => { if (b.t.slice(14, 16) === "00") { const xx = x(i); g.beginPath(); g.moveTo(xx, Y0); g.lineTo(xx, Y1); g.stroke(); g.fillStyle = C.muted; g.textAlign = "center"; g.fillText(b.t.slice(11, 16), xx, Y1 + 18); g.textAlign = "left"; } });
+  const line = (key, color, width) => { g.strokeStyle = color; g.lineWidth = width; g.beginPath(); let started = false;
+    bars.forEach((b, i) => { const v = b[key]; if (v == null) return; if (!started) { g.moveTo(x(i), y(v)); started = true; } else g.lineTo(x(i), y(v)); }); g.stroke(); };
+  // area under price
+  g.beginPath(); g.moveTo(x(0), Y1); bars.forEach((b, i) => g.lineTo(x(i), y(b.c))); g.lineTo(x(bars.length - 1), Y1); g.closePath();
+  const up = bars[bars.length - 1].c >= bars[0].o; g.fillStyle = up ? "rgba(47,211,122,.12)" : "rgba(255,90,90,.12)"; g.fill();
+  line("ema50", "#7a9bff", 1.5); line("vwap", "#ffb347", 1.5); line("c", up ? C.good : C.bad, 2.2);
+  // trade markers
+  (opts.trades || []).forEach((t) => {
+    const i0 = tsIndex(bars, t.entry_ts), i1 = tsIndex(bars, t.exit_ts);
+    if (i0 < 0) return;
+    const col = t.side === "CALL" ? C.good : C.bad;
+    g.fillStyle = col; g.beginPath();
+    const ex = x(i0), ey = y(bars[i0].c) + (t.side === "CALL" ? 14 : -14);
+    if (t.side === "CALL") { g.moveTo(ex, ey - 8); g.lineTo(ex - 7, ey + 4); g.lineTo(ex + 7, ey + 4); } else { g.moveTo(ex, ey + 8); g.lineTo(ex - 7, ey - 4); g.lineTo(ex + 7, ey - 4); }
+    g.closePath(); g.fill();
+    if (hits) hits.push({ x: ex, y: ey, r: 14, trade: t, kind: "entry" });
+    if (i1 >= 0 && t.exit_ts) { const xx = x(i1), yy = y(bars[i1].c);
+      if (hits) hits.push({ x: xx, y: yy, r: 12, trade: t, kind: "exit" }); g.strokeStyle = col; g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(ex, y(bars[i0].c)); g.lineTo(xx, yy); g.stroke(); g.setLineDash([]);
+      g.fillStyle = pnlColor(t.pnl); g.beginPath(); g.arc(xx, yy, 5, 0, Math.PI * 2); g.fill();
+      g.font = "700 13px system-ui, sans-serif"; g.fillText(fmt$(t.pnl), xx + 8, yy - 6); }
+  });
+  // open positions: entry marker, a dashed line at the entry price, and the running P&L
+  (opts.open || []).forEach((o) => {
+    const i0 = tsIndex(bars, o.entry_ts); if (i0 < 0) return;
+    const col = o.side === "CALL" ? C.good : C.bad, ey = o.underlying_entry ? y(o.underlying_entry) : y(bars[i0].c), ex = x(i0);
+    g.strokeStyle = col; g.lineWidth = 1.2; g.setLineDash([6, 4]); g.beginPath(); g.moveTo(ex, ey); g.lineTo(X1, ey); g.stroke(); g.setLineDash([]);
+    g.fillStyle = col; g.beginPath();
+    if (o.side === "CALL") { g.moveTo(ex, ey - 12); g.lineTo(ex - 9, ey + 4); g.lineTo(ex + 9, ey + 4); } else { g.moveTo(ex, ey + 12); g.lineTo(ex - 9, ey - 4); g.lineTo(ex + 9, ey - 4); }
+    g.closePath(); g.fill();
+    g.strokeStyle = "#fff"; g.lineWidth = 1.5; g.stroke();
+    if (hits) hits.push({ x: ex, y: ey, r: 14, trade: { ...o, open: true }, kind: "open" });
+    const tag = `${o.worker ? o.worker + " " : ""}${o.side === "CALL" ? "▲" : "▼"} ×${o.qty} in @ ${o.underlying_entry ? o.underlying_entry.toFixed(2) : "?"} · ${fmt$(o.open_pnl || 0)}`;
+    g.font = "700 14px system-ui, sans-serif"; const tw = g.measureText(tag).width;
+    const tx = Math.min(ex + 12, X1 - tw - 8), ty = ey - 16;
+    g.fillStyle = "rgba(5,5,26,.85)"; g.fillRect(tx - 4, ty - 13, tw + 8, 18);
+    g.fillStyle = (o.open_pnl || 0) >= 0 ? C.good : C.bad; g.fillText(tag, tx, ty);
+  });
+  // last price tag
+  const lastB = bars[bars.length - 1], ly = y(lastB.c);
+  g.fillStyle = up ? C.good : C.bad; g.fillRect(X1 + 2, ly - 11, padR - 6, 22);
+  g.fillStyle = "#06061a"; g.font = "700 14px system-ui, sans-serif"; g.fillText(lastB.c.toFixed(2), X1 + 8, ly + 5);
+  if (opts.title) {
+    g.fillStyle = C.text; g.font = `800 ${opts.big ? 40 : 26}px system-ui, sans-serif`; g.fillText(opts.title, r.x + 12, r.y + (opts.big ? 38 : 30));
+    const titleW = g.measureText(opts.title).width;
+    const chg = (lastB.c / bars[0].o - 1) * 100;
+    g.fillStyle = up ? C.good : C.bad; g.font = `700 ${opts.big ? 32 : 22}px system-ui, sans-serif`;
+    g.fillText(`${lastB.c.toFixed(2)}  ${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%`, r.x + 12 + titleW + 16, r.y + (opts.big ? 38 : 30));
+    g.fillStyle = C.muted; g.font = "600 14px system-ui, sans-serif"; g.textAlign = "right";
+    g.fillText("— price   — VWAP   — EMA50", r.x + r.w - 10, r.y + 24); g.textAlign = "left";
+  }
+  g.restore();
+}
+function drawOptionPath(g, r, trade, live) {
+  // trade: {marks:[[ts,mark]], entry_price, stop, target, trail, side, pnl, how} ; live = still open
+  g.save(); g.beginPath(); g.rect(r.x, r.y, r.w, r.h); g.clip();
+  g.fillStyle = "rgba(255,255,255,.03)"; g.fillRect(r.x, r.y, r.w, r.h);
+  const marks = (trade && trade.marks) || [];
+  g.fillStyle = C.cyan; g.font = "800 22px system-ui, sans-serif";
+  g.fillText(live ? "LIVE TRADE · option price" : trade ? "LAST TRADE · option price" : "OPTION", r.x + 12, r.y + 28);
+  if (!trade) { g.fillStyle = C.muted; g.font = "500 20px system-ui, sans-serif"; g.fillText("no trade yet today", r.x + 12, r.y + 64); g.restore(); return; }
+  g.fillStyle = C.text; g.font = "600 18px ui-monospace, Menlo, monospace";
+  g.fillText(`${trade.side === "CALL" ? "▲" : "▼"} ${trade.side} ×${trade.qty} ${trade.symbol} · in ${trade.entry_price.toFixed(2)}${live ? "" : " · out " + trade.exit_price.toFixed(2) + " · " + trade.how}`, r.x + 300, r.y + 28);
+  const pnl = live ? trade.open_pnl : trade.pnl;
+  g.fillStyle = pnlColor(pnl); g.font = "800 26px system-ui, sans-serif"; g.textAlign = "right"; g.fillText(fmt$(pnl), r.x + r.w - 10, r.y + 30); g.textAlign = "left";
+  if (marks.length < 2) { g.fillStyle = C.muted; g.font = "500 18px system-ui, sans-serif"; g.fillText("price path not recorded for this trade", r.x + 12, r.y + 70); g.restore(); return; }
+  const padL = 8, padR = 70, padT = 44, padB = 10, X0 = r.x + padL, X1 = r.x + r.w - padR, Y0 = r.y + padT, Y1 = r.y + r.h - padB;
+  const levels = [["entry", trade.entry_price, C.text], ["stop", trade.stop, C.bad], ["target", trade.target, C.good], ["trail", trade.trail, C.warn]].filter((l) => l[1]);
+  const vals = marks.map((m) => m[1]).concat(levels.map((l) => l[1]));
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * 0.1 || 0.05; lo -= pad; hi += pad;
+  const x = (i) => X0 + (X1 - X0) * i / Math.max(1, marks.length - 1), y = (v) => Y1 - (v - lo) / (hi - lo) * (Y1 - Y0);
+  levels.forEach(([name, v, col]) => { const yy = y(v); g.strokeStyle = col; g.lineWidth = 1; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(X0, yy); g.lineTo(X1, yy); g.stroke(); g.setLineDash([]); g.fillStyle = col; g.font = "600 13px system-ui, sans-serif"; g.fillText(`${name} ${v.toFixed(2)}`, X1 + 6, yy + 4); });
+  g.beginPath(); g.moveTo(x(0), y(trade.entry_price)); marks.forEach((m, i) => g.lineTo(x(i), y(m[1]))); g.lineTo(x(marks.length - 1), y(trade.entry_price)); g.closePath();
+  g.fillStyle = pnl >= 0 ? "rgba(47,211,122,.18)" : "rgba(255,90,90,.18)"; g.fill();
+  g.strokeStyle = pnl >= 0 ? C.good : C.bad; g.lineWidth = 2.2; g.beginPath(); marks.forEach((m, i) => (i ? g.lineTo(x(i), y(m[1])) : g.moveTo(x(i), y(m[1])))); g.stroke();
+  const lm = marks[marks.length - 1]; g.fillStyle = pnl >= 0 ? C.good : C.bad; g.beginPath(); g.arc(x(marks.length - 1), y(lm[1]), 5, 0, Math.PI * 2); g.fill();
+  g.restore();
+}
+function drawLiveChart(mon, w, bars, trades, todayKey) {
+  const c = mon.userData.canvas, g = c.getContext("2d");
+  g.fillStyle = C.bg; g.fillRect(0, 0, c.width, c.height);
+  const mine = trades.filter((t) => t.worker === w.name && t.day === todayKey);
+  const open = w.position ? [{ ...w.position, worker: "", open_pnl: w.open_pnl || 0 }] : [];
+  drawPrice(g, { x: 16, y: 10, w: c.width - 32, h: c.height - 20 }, bars, { title: w.ticker + " today", trades: mine, open });
+  mon.userData.tex.needsUpdate = true;
+}
+function drawBillboard(bb, ticker, bars, trades, todayKey, workers) {
+  const c = bb.userData.canvas, g = c.getContext("2d");
+  g.fillStyle = "#07061c"; g.fillRect(0, 0, c.width, c.height);
+  const open = workers.filter((w) => w.ticker === ticker && w.position).map((w) => ({ ...w.position, worker: w.name, open_pnl: w.open_pnl || 0 }));
+  const mine = trades.filter((t) => t.ticker === ticker && t.day === todayKey), closedPnl = mine.reduce((a, t) => a + t.pnl, 0), openPnl = open.reduce((a, o) => a + o.open_pnl, 0);
+  drawPrice(g, { x: 12, y: 10, w: c.width - 24, h: c.height - 56 }, bars, { title: ticker + (bars.length ? "  " + bars[0].t.slice(5, 10).replace("-", "/") : ""), big: true, trades: mine, open });
+  g.fillStyle = "rgba(255,255,255,.04)"; g.fillRect(12, c.height - 44, c.width - 24, 36);
+  g.font = "700 22px system-ui, sans-serif"; g.textAlign = "left"; g.fillStyle = C.muted; g.fillText(`today · ${mine.length} closed`, 24, c.height - 18);
+  g.fillStyle = pnlColor(closedPnl); g.fillText(fmt$(closedPnl), 230, c.height - 18);
+  if (open.length) { g.fillStyle = C.muted; g.fillText("· open", 360, c.height - 18); g.fillStyle = pnlColor(openPnl); g.fillText(fmt$(openPnl), 440, c.height - 18); }
+  g.textAlign = "right"; g.fillStyle = C.muted; g.fillText("click the board for the full chart", c.width - 24, c.height - 18); g.textAlign = "left";
+  bb.userData.tex.needsUpdate = true;
+}
+
+// ---------- billboards: the three stocks, live, around the city ----------
+const billboards = new Map();
+function makeBillboard(ticker, x, height, z) {
+  const c = document.createElement("canvas"); c.width = 1280; c.height = 720;
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const g = new THREE.Group();
+  const W = 34, H = 19;   // big ground-standing screens, the base sits on the floor
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(W + 0.8, H + 0.8, 0.6), new THREE.MeshStandardMaterial({ color: 0x0a0a1e, roughness: 0.5 }));
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: tex }));
+  face.position.z = 0.32; g.add(frame, face);
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(W + 1.1, H + 1.1, 0.1), new THREE.MeshBasicMaterial({ color: 0x4fe3ff, transparent: true, opacity: 0.7 })); edge.position.z = -0.1; g.add(edge);
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(W + 1.4, 0.5, 2.2), new THREE.MeshStandardMaterial({ color: 0x15113f, roughness: 0.6 })); plinth.position.set(0, -H / 2 - 0.4, 0); g.add(plinth);
+  g.position.set(x, H / 2 + 0.6, z);
+  g.lookAt(0, H / 2 + 0.6, 0);
+  scene.add(g);
+  g.traverse((o) => { o.userData.kind = "board"; o.userData.ticker = ticker; });
+  g.userData = { canvas: c, tex, kind: "board", ticker };
+  billboards.set(ticker, g);
+  return g;
+}
+const leaderboard = (() => {
+  const c = document.createElement("canvas"); c.width = 900; c.height = 560;
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const g = new THREE.Group();
+  const W = 20, H = 12.4, LEG = 9;   // on legs, between the SPY and IWM boards
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(W + 0.6, H + 0.6, 0.4), new THREE.MeshStandardMaterial({ color: 0x0a0a1e, roughness: 0.5 })));
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: tex })); face.position.z = 0.22; g.add(face);
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(W + 0.9, H + 0.9, 0.1), new THREE.MeshBasicMaterial({ color: 0xffcf4a, transparent: true, opacity: 0.6 })); edge.position.z = -0.1; g.add(edge);
+  [-7, 7].forEach((x) => { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.45, LEG, 0.45), new THREE.MeshStandardMaterial({ color: 0x2a2a7a, emissive: 0x1818a0, emissiveIntensity: 0.5 })); leg.position.set(x, -H / 2 - LEG / 2, 0); g.add(leg); });
+  g.position.set(30, LEG + H / 2, -46); g.lookAt(0, LEG + H / 2 - 2, 0); scene.add(g);
+  g.traverse((o) => { o.userData.kind = "leaderboard"; });
+  g.userData = { canvas: c, tex }; return g;
+})();
+function drawLeaderboard(ws, days, todayKey) {
+  const c = leaderboard.userData.canvas, g = c.getContext("2d");
+  g.fillStyle = "#07061c"; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = C.warn; g.font = "800 44px system-ui, sans-serif"; g.textAlign = "left"; g.fillText("LEADERBOARD · TODAY", 36, 64);
+  g.fillStyle = C.muted; g.font = "600 20px system-ui, sans-serif"; g.textAlign = "right"; g.fillText((todayKey ? dayLabel(todayKey) : "") + " · click for payroll", c.width - 36, 60);
+  const todayRow = days.find((d) => d.day === todayKey) || { workers: {} };
+  const allBy = {}; days.forEach((d) => Object.entries(d.workers || {}).forEach(([k, v]) => (allBy[k] = (allBy[k] || 0) + v)));
+  const rows = ws.map((w) => ({ name: w.name, today: (todayRow.workers[w.name] || 0) + (w.open_pnl || 0), trades: w.day_trades, all: allBy[w.name] || 0, inTrade: w.status === "in_trade" })).sort((a, b) => b.today - a.today);
+  g.font = "700 18px system-ui, sans-serif"; g.fillStyle = C.muted; g.textAlign = "left";
+  g.fillText("BOT", 110, 110); g.fillText("TRADES", 480, 110); g.textAlign = "right"; g.fillText("TODAY", 700, 110); g.fillText("ALL TIME", c.width - 36, 110);
+  const medals = ["👑", "🥈", "🥉", "·", "·"];
+  rows.forEach((r, i) => {
+    const y = 170 + i * 76;
+    g.fillStyle = i === 0 && r.today > 0 ? "rgba(255,207,74,.08)" : "rgba(255,255,255,.03)"; g.fillRect(36, y - 46, c.width - 72, 64);
+    g.textAlign = "left"; g.font = "700 38px system-ui, sans-serif"; g.fillStyle = C.text; g.fillText(medals[i], 50, y);
+    g.font = "800 32px system-ui, sans-serif"; g.fillText(r.name + (r.inTrade ? "  ●" : ""), 110, y);
+    g.font = "600 26px system-ui, sans-serif"; g.fillStyle = C.text2 || C.text; g.fillText(String(r.trades), 500, y);
+    g.textAlign = "right"; g.font = "800 34px system-ui, sans-serif"; g.fillStyle = pnlColor(r.today); g.fillText(fmt$(r.today), 700, y);
+    g.font = "600 26px system-ui, sans-serif"; g.fillStyle = pnlColor(r.all); g.fillText(fmt$(r.all), c.width - 36, y);
+  });
+  leaderboard.userData.tex.needsUpdate = true;
+}
+// the three boards sit on one arc, the same distance from the vault, so they read as the same size
+makeBillboard("QQQ", -46, 0, -22);
+makeBillboard("SPY", 46, 0, -22);
+makeBillboard("IWM", 0, 0, -51);
+
+// ---------- worker towers ----------
+const towers = new Map();
+const linesGroup = new THREE.Group(); scene.add(linesGroup);
+const R = 32;
+
+function makeTower(name, i, n) {
+  const angle = -Math.PI / 2 + (i - (n - 1) / 2) * (Math.PI * 2 / Math.max(n, 5));
+  const x = Math.cos(angle) * R, z = Math.sin(angle) * R;
+  const group = new THREE.Group(); group.position.set(x, 0, z); scene.add(group);
+  const tiers = new THREE.Group(); group.add(tiers);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 8, 0.5, 48), new THREE.MeshStandardMaterial({ color: 0x15113f, roughness: 0.6, metalness: 0.2 })); base.position.y = 0.25; group.add(base);
+  const baseRing = new THREE.Mesh(new THREE.TorusGeometry(7.7, 0.06, 8, 64), new THREE.MeshBasicMaterial({ color: 0x4fe3ff })); baseRing.rotation.x = Math.PI / 2; baseRing.position.y = 0.52; group.add(baseRing);
+  // three stacked glass tiers: dark translucent shell, a lit core inside, thin light bands between tiers
+  [[7.0, 0.5], [5.6, 0.33], [4.2, 0.27]].forEach(([w, fr], k) => {
+    const tier = new THREE.Group();
+    const shell = new THREE.Mesh(new THREE.BoxGeometry(w, 10, w), new THREE.MeshStandardMaterial({ color: 0x221f6b, roughness: 0.25, metalness: 0.35, transparent: true, opacity: 0.93, emissive: 0x14123f, emissiveIntensity: 0.9 }));
+    const core = new THREE.Mesh(new THREE.BoxGeometry(w * 0.62, 9.6, w * 0.62), new THREE.MeshBasicMaterial({ color: 0x4fe3ff, transparent: true, opacity: 0.28 }));
+    const band = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, 0.12, w + 0.12), new THREE.MeshBasicMaterial({ color: 0x8fe9ff }));
+    band.position.y = 5; tier.add(shell, core, band);
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, 10, w)), new THREE.LineBasicMaterial({ color: 0x6ea8ff, transparent: true, opacity: 0.55 }));
+    tier.add(edges);
+    tier.userData.core = core; tier.position.y = 5; tiers.add(tier);
+  });
+  // glowing door on the plaza-facing side
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.0), new THREE.MeshBasicMaterial({ color: 0x4fe3ff }));
+  door.position.set(-Math.cos(angle) * 3.52, 1.4, -Math.sin(angle) * 3.52); door.lookAt(0, 1.4, 0); group.add(door);
+  group.traverse((o) => { o.userData.kind = "tower"; o.userData.name = name; });
+  const beacon = new THREE.Mesh(new THREE.TorusGeometry(3.4, 0.1, 8, 48), new THREE.MeshBasicMaterial({ color: COL.cyan }));
+  beacon.rotation.x = Math.PI / 2; group.add(beacon);
+  const beamGeo = new THREE.CylinderGeometry(0.28, 0.55, 70, 16, 1, true); beamGeo.translate(0, 35, 0);
+  const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: COL.cyan, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  beam.visible = false; group.add(beam);
+  const chargeGeo = new THREE.CylinderGeometry(0.16, 0.4, 1, 12, 1, true); chargeGeo.translate(0, 0.5, 0);
+  const chargeBeam = new THREE.Mesh(chargeGeo, new THREE.MeshBasicMaterial({ color: COL.cyan, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  chargeBeam.visible = false; group.add(chargeBeam);
+  const bolt = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 12), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
+  bolt.visible = false; group.add(bolt);
+  const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffffff })); group.add(spire);
+  const label = textSprite([{ text: name, bold: true, size: 40, color: "#ffcf4a" }, { text: "watching", size: 30, color: "#cfd0ff" }, { text: "earned —", size: 30, color: "#2fd37a" }, { text: "—", size: 26 }], { w: 640, h: 240, scale: 7 });
+  group.add(label);
+  const sign = textSprite([{ text: name, bold: true, size: 44 }, { text: "—", bold: true, size: 44, color: "#2fd37a" }], { w: 480, h: 150, scale: 3.6 });
+  sign.position.set(-Math.cos(angle) * 4.8, 0, -Math.sin(angle) * 4.8); group.add(sign);
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x, 10, z), new THREE.Vector3(0, 6, 0)]), new THREE.LineBasicMaterial({ color: 0x9fb3ff, transparent: true, opacity: 0.18 }));
+  linesGroup.add(line);
+  const t = { group, tiers, beacon, beam, chargeBeam, bolt, spire, label, sign, line, angle, height: 10, x, z, top: 10, room: makeRoom(name, i),
+              charge: 0, inTrade: false, off: false, color: COL.cyan, shot: null, queue: [] };
+  towers.set(name, t); setHeight(t, 10); return t;
+}
+function setHeight(t, h) {
+  t.height = h;
+  const fr = [0.5, 0.33, 0.27]; let y = 0.4;
+  t.tiers.children.forEach((b, k) => { const hh = h * fr[k]; b.scale.y = hh / 10; b.position.y = y + hh / 2; y += hh; });
+  t.tiers.children.forEach((tier) => { tier.userData.core.material.color.setHex(t.color || COL.cyan); });
+  t.top = y + 0.4; t.beacon.position.y = t.top; t.beam.position.y = t.top; t.chargeBeam.position.y = t.top; t.spire.position.y = y + 3; t.label.position.y = y + 8.5; t.sign.position.y = Math.max(2.5, y * 0.45);
+  t.line.geometry.setFromPoints([new THREE.Vector3(t.x, y + 0.4, t.z), new THREE.Vector3(0, 6, 0)]);
+}
+
+// ---------- interior rooms (hidden far below the city; you teleport in) ----------
+function makeRoom(name, i) {
+  const g = new THREE.Group(); g.position.set(i * 60 - 120, -150, 0); scene.add(g);
+  const W = 14, H = 7, D = 12;
+  const walls = new THREE.Mesh(new THREE.BoxGeometry(W, H, D), new THREE.MeshStandardMaterial({ color: 0x0d0b2e, roughness: 0.95, side: THREE.BackSide }));
+  walls.position.y = H / 2; g.add(walls);
+  // big window on the back wall with the city lights outside
+  const win = new THREE.Mesh(new THREE.PlaneGeometry(W - 2, 3.2), new THREE.MeshStandardMaterial({ color: 0x0b0a28, emissive: 0xffffff, emissiveMap: windowTexture(12, 3, 0.3, "#ffd98a", i + 40), emissiveIntensity: 0.9 }));
+  win.position.set(0, 2.4, -D / 2 + 0.05); g.add(win);
+  const sideWinL = win.clone(); sideWinL.geometry = new THREE.PlaneGeometry(D - 2, 3.2); sideWinL.position.set(-W / 2 + 0.05, 3.6, 0); sideWinL.rotation.y = Math.PI / 2; g.add(sideWinL);
+  const sideWinR = sideWinL.clone(); sideWinR.position.x = W / 2 - 0.05; sideWinR.rotation.y = -Math.PI / 2; g.add(sideWinR);
+  const floorGrid = new THREE.GridHelper(W, 14, 0x3b2fd9, 0x1d1770); floorGrid.position.y = 0.02; g.add(floorGrid);
+  // neon ceiling edges
+  [[0, H - 0.05, -D / 2 + 0.05, W, 0.06, 0.06], [0, H - 0.05, D / 2 - 0.05, W, 0.06, 0.06], [-W / 2 + 0.05, H - 0.05, 0, 0.06, 0.06, D], [W / 2 - 0.05, H - 0.05, 0, 0.06, 0.06, D]].forEach(([x, y, z, w, h, d]) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: 0x4fe3ff })); m.position.set(x, y, z); g.add(m);
+  });
+  const light = new THREE.PointLight(0xbfc8ff, 18, 30, 1.5); light.position.set(0, H - 0.6, 0); g.add(light);
+  const glow = new THREE.PointLight(0x4fe3ff, 10, 12, 1.5); glow.position.set(0, 2.4, -3.2); g.add(glow);
+  // desk
+  const desk = new THREE.Mesh(new THREE.BoxGeometry(9, 0.16, 2.2), new THREE.MeshStandardMaterial({ color: 0x14123a, roughness: 0.6 })); desk.position.set(0, 1.55, -3.2); g.add(desk);
+  [[-4.2, -3.9], [4.2, -3.9], [-4.2, -2.5], [4.2, -2.5]].forEach(([x, z]) => { const l = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.5, 0.16), new THREE.MeshStandardMaterial({ color: 0x3d3df5, emissive: 0x2020a0, emissiveIntensity: 0.6 })); l.position.set(x, 0.78, z); g.add(l); });
+  const strip = new THREE.Mesh(new THREE.BoxGeometry(9, 0.04, 0.04), new THREE.MeshBasicMaterial({ color: 0x4fe3ff })); strip.position.set(0, 1.64, -2.1); g.add(strip);
+  // three monitors: scanner left, trades centre, performance right
+  const mons = [screen(3.0, 1.8), screen(3.4, 2.04, 1024, 614), screen(3.0, 1.8), screen(9.0, 2.0, 1536, 342)];
+  mons[0].position.set(-3.5, 2.85, -3.0); mons[0].rotation.y = 0.6;
+  mons[1].position.set(0, 2.95, -3.7);
+  mons[2].position.set(3.5, 2.85, -3.0); mons[2].rotation.y = -0.6;
+  mons[3].position.set(0, 5.35, -D / 2 + 0.35); mons[3].children[2].visible = false;  // wall screen, no stand
+  mons.forEach((m) => g.add(m));
+  // the worker: chair, body, head, arms, cap in the worker's colour
+  const chair = new THREE.Group(); chair.position.set(0, 0, -1.7); g.add(chair);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.12, 1.0), new THREE.MeshStandardMaterial({ color: 0x1a1850 })); seat.position.y = 1.0; chair.add(seat);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.2, 0.12), new THREE.MeshStandardMaterial({ color: 0x1a1850 })); back.position.set(0, 1.6, 0.5); chair.add(back);
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.0, 8), new THREE.MeshStandardMaterial({ color: 0x8c96ff, metalness: 0.5 })); post.position.y = 0.5; chair.add(post);
+  const body = new THREE.Group(); body.position.set(0, 0.96, -1.75); g.add(body);
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.05, 0.5), new THREE.MeshStandardMaterial({ color: 0x3a3a7a, roughness: 0.7 })); torso.position.y = 0.6; body.add(torso);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 16), new THREE.MeshStandardMaterial({ color: 0xe8c9a8, roughness: 0.8 })); head.position.y = 1.45; body.add(head);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.14, 16), new THREE.MeshStandardMaterial({ color: COL.cyan, emissive: COL.cyan, emissiveIntensity: 0.6 })); cap.position.y = 1.7; body.add(cap);
+  [-0.6, 0.6].forEach((x) => { const arm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 1.1), new THREE.MeshStandardMaterial({ color: 0x3a3a7a })); arm.position.set(x, 0.55, -0.55); arm.rotation.x = -0.25; body.add(arm); });
+  const keyboard = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.05, 0.4), new THREE.MeshStandardMaterial({ color: 0x4fe3ff, emissive: 0x1ba9c9, emissiveIntensity: 0.7 })); keyboard.position.set(0, 1.66, -2.6); g.add(keyboard);
+  const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.25, 12), new THREE.MeshStandardMaterial({ color: 0xff4d8d, emissive: 0xff2a6d, emissiveIntensity: 0.4 })); mug.position.set(1.4, 1.76, -2.6); g.add(mug);
+  const nameSign = textSprite([{ text: name, bold: true, size: 44, color: "#ffcf4a" }, { text: "—", size: 30, color: "#cfd0ff" }], { w: 640, h: 170, scale: 1.4 });
+  nameSign.position.set(0, H - 0.45, -D / 2 + 0.6); nameSign.scale.multiplyScalar(0.7); g.add(nameSign);
+  const cam = { pos: new THREE.Vector3(0, 4.6, 5.6), target: new THREE.Vector3(0, 3.1, -3.8) };
+  return { group: g, mons, body, head, cap, nameSign, cam, bounds: { W, H, D } };
+}
+
+// ---------- the slow bot: dual momentum, its own building ----------
+const slow = (() => {
+  const group = new THREE.Group(); group.position.set(-27, 0, 12); scene.add(group);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 0.4, 32), new THREE.MeshStandardMaterial({ color: 0x1b1550 })); base.position.y = 0.2; group.add(base);
+  const b = new THREE.Mesh(new THREE.BoxGeometry(9, 7, 7), new THREE.MeshStandardMaterial({ color: 0x3a2d10, roughness: 0.3, metalness: 0.4, emissive: 0x6b4f12, emissiveIntensity: 0.8 })); b.position.y = 3.5; group.add(b);
+  const bEdges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(9, 7, 7)), new THREE.LineBasicMaterial({ color: 0xffcf4a, transparent: true, opacity: 0.7 })); bEdges.position.y = 3.5; group.add(bEdges);
+  const bCore = new THREE.Mesh(new THREE.BoxGeometry(5.5, 6.6, 4.3), new THREE.MeshBasicMaterial({ color: 0xffcf4a, transparent: true, opacity: 0.22 })); bCore.position.y = 3.5; group.add(bCore);
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(9.3, 0.15, 7.3), new THREE.MeshBasicMaterial({ color: 0xffcf4a })); trim.position.y = 7.05; group.add(trim);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(2.2, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xfff1cc, emissive: 0xffcf4a, emissiveIntensity: 1.1, roughness: 0.3 })); dome.position.y = 7.1; group.add(dome);
+  const domeLight = new THREE.PointLight(0xffcf4a, 12, 20, 1.6); domeLight.position.y = 9; group.add(domeLight);
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 2.2), new THREE.MeshBasicMaterial({ color: 0xffcf4a })); door.position.set(3.2, 1.5, 3.56); group.add(door);
+  group.traverse((o) => { o.userData.kind = "slow"; });
+  const label = textSprite([{ text: "MOMENTUM", bold: true, size: 40, color: "#ffcf4a" }, { text: "the slow bot · one move a month", size: 28, color: "#cfd0ff" }, { text: "—", size: 30 }, { text: "—", size: 26 }], { w: 720, h: 240, scale: 6.5 });
+  label.position.y = 15.5; group.add(label);
+  const room = makeRoom("MOMENTUM", 7);
+  room.cap.material.color.setHex(0xffcf4a); room.cap.material.emissive.setHex(0xffcf4a);
+  return { group, label, room };
+})();
+function drawSlowHoldings(mon, m) {
+  const c = mon.userData.canvas, g = c.getContext("2d");
+  header(g, c, "HOLDINGS", `$${(m.capital || 0).toLocaleString()} slice · rebalance ${m.next_rebalance || "—"}`);
+  const eq = m.equity_now || m.capital, pnl = m.pnl || 0;
+  g.fillStyle = pnlColor(pnl); g.font = "800 46px system-ui, sans-serif"; g.fillText(fmt$(pnl), 36, 136);
+  g.fillStyle = C.text; g.font = "600 24px system-ui, sans-serif"; g.fillText(`equity $${eq.toLocaleString(undefined, { maximumFractionDigits: 0 })} · cash $${Math.round(m.cash || 0).toLocaleString()}`, 36, 170);
+  g.fillStyle = C.muted; g.font = "700 18px system-ui, sans-serif"; ["ETF", "SHARES", "AVG IN", "PRICE", "VALUE", "P&L"].forEach((h, i) => { g.textAlign = i ? "right" : "left"; g.fillText(h, i ? 230 + i * 150 : 36, 215); });
+  g.fillStyle = "rgba(255,255,255,.1)"; g.fillRect(36, 224, c.width - 72, 1);
+  g.font = "500 24px ui-monospace, Menlo, monospace";
+  const rows = Object.entries(m.holdings || {});
+  rows.forEach(([s, q], i) => {
+    const y = 262 + i * 40, mk = (m.marks || {})[s] || {}, avg = (m.avg_entry || {})[s] || 0, val = mk.value || 0, pl = avg ? (mk.price - avg) * q : 0;
+    g.textAlign = "left"; g.fillStyle = C.text; g.fillText(s, 36, y);
+    g.textAlign = "right"; g.fillText(q.toFixed(3), 380, y); g.fillText(avg ? avg.toFixed(2) : "—", 530, y); g.fillText(mk.price ? mk.price.toFixed(2) : "—", 680, y); g.fillText("$" + Math.round(val).toLocaleString(), 830, y);
+    g.fillStyle = pnlColor(pl); g.fillText(fmt$(pl), 980, y);
+  });
+  if (!rows.length) { g.textAlign = "left"; g.fillStyle = C.muted; g.fillText("in cash · first buy at the next open", 36, 262); }
+  g.textAlign = "left"; g.fillStyle = C.cyan; g.font = "800 24px system-ui, sans-serif"; g.fillText("RECENT MOVES", 36, 440);
+  g.font = "500 20px ui-monospace, Menlo, monospace"; g.fillStyle = C.text;
+  (m.trades || []).slice(0, 4).forEach((t, i) => g.fillText(`${t.ts.slice(0, 10)}  ${t.side.toUpperCase().padEnd(4)} ${t.symbol.padEnd(4)} ${t.qty.toFixed(3)} @ ${t.price.toFixed(2)}  $${Math.round(t.value).toLocaleString()}`, 36, 472 + i * 28));
+  mon.userData.tex.needsUpdate = true;
+}
+function drawSlowRanking(mon, m) {
+  const c = mon.userData.canvas, g = c.getContext("2d"), d = m.decision || {};
+  header(g, c, "RANKING", `as of ${d.as_of || "—"} · avg of 3, 6, 12-month return`);
+  g.fillStyle = C.muted; g.font = "700 18px system-ui, sans-serif"; ["ETF", "3M", "6M", "12M", "BLEND", "HOLD"].forEach((h, i) => { g.textAlign = i ? "right" : "left"; g.fillText(h, i ? 240 + i * 150 : 36, 120); });
+  g.fillStyle = "rgba(255,255,255,.1)"; g.fillRect(36, 128, c.width - 72, 1);
+  g.font = "500 24px ui-monospace, Menlo, monospace";
+  const cash = d.cash_return || 0, det = d.detail || {}, w = d.weights || {};
+  (d.ranked || []).concat(["BIL"]).forEach((s, i) => {
+    const y = 168 + i * 40, r = s === "BIL" ? cash : (d.returns || {})[s], dd = det[s] || {};
+    g.textAlign = "left"; g.fillStyle = w[s] ? C.warn : C.text; g.fillText(s, 36, y);
+    g.textAlign = "right"; g.fillStyle = C.text2 || C.text;
+    [dd["63"], dd["126"], dd["252"]].forEach((v, k) => { g.fillStyle = v == null ? C.muted : pnlColor(v); g.fillText(v == null ? "—" : (v * 100).toFixed(1) + "%", 390 + k * 150, y); });
+    g.fillStyle = r == null ? C.muted : pnlColor(r); g.fillText(r == null ? "—" : (r * 100).toFixed(1) + "%", 840, y);
+    g.fillStyle = w[s] ? C.good : (s !== "BIL" && r != null && r <= cash ? C.bad : C.muted); g.fillText(w[s] ? Math.round(w[s] * 100) + "%" : (s !== "BIL" && r != null && r <= cash ? "< cash" : ""), 990, y);
+  });
+  mon.userData.tex.needsUpdate = true;
+}
+function drawSlowEquity(mon, m) {
+  const c = mon.userData.canvas, g = c.getContext("2d"), eq = m.equity || [];
+  header(g, c, "EQUITY", `since ${m.started || "—"}`);
+  const r = { x: 36, y: 110, w: c.width - 72, h: 300 };
+  g.fillStyle = "rgba(255,255,255,.03)"; g.fillRect(r.x, r.y, r.w, r.h);
+  if (eq.length >= 2) {
+    const vals = eq.map((e) => e[1]), lo = Math.min(...vals, m.capital) * 0.995, hi = Math.max(...vals, m.capital) * 1.005;
+    const x = (i) => r.x + 8 + (r.w - 80) * i / (eq.length - 1), y = (v) => r.y + r.h - 10 - (v - lo) / (hi - lo) * (r.h - 30);
+    g.strokeStyle = "rgba(255,255,255,.25)"; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(r.x, y(m.capital)); g.lineTo(r.x + r.w, y(m.capital)); g.stroke(); g.setLineDash([]);
+    g.strokeStyle = vals[vals.length - 1] >= m.capital ? C.good : C.bad; g.lineWidth = 2.5; g.beginPath(); eq.forEach((e, i) => (i ? g.lineTo(x(i), y(e[1])) : g.moveTo(x(i), y(e[1])))); g.stroke();
+    g.fillStyle = C.text; g.font = "600 16px system-ui, sans-serif"; g.textAlign = "right"; g.fillText("$" + Math.round(vals[vals.length - 1]).toLocaleString(), r.x + r.w - 6, y(vals[vals.length - 1]) - 6); g.textAlign = "left";
+  } else { g.fillStyle = C.muted; g.font = "500 22px system-ui, sans-serif"; g.fillText("one point a day · the line starts tomorrow", r.x + 16, r.y + 40); }
+  g.fillStyle = C.cyan; g.font = "800 24px system-ui, sans-serif"; g.fillText("RULES", 36, 450);
+  g.fillStyle = C.text; g.font = "500 19px ui-monospace, Menlo, monospace";
+  ["first trading day of each month, at the open", "rank SPY QQQ IWM EFA EEM VNQ GLD TLT by avg of 3/6/12-month return", "hold the top 2 equally; any that trails cash (BIL) goes to BIL instead", "backtest Aug 2021-Oct 2026: +10.1%/yr, worst drawdown -21% (SPY: +11.0%, -25%)"].forEach((l, i) => g.fillText(l, 36, 482 + i * 28));
+  mon.userData.tex.needsUpdate = true;
+}
+// ---------- the Telegram follower: gold signals, its own ledger, its own building (never counted in the vault) ----------
+const tg = (() => {
+  const group = new THREE.Group(); group.position.set(27, 0, 12); scene.add(group);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 0.4, 32), new THREE.MeshStandardMaterial({ color: 0x1b1550 })); base.position.y = 0.2; group.add(base);
+  const b = new THREE.Mesh(new THREE.BoxGeometry(9, 7, 7), new THREE.MeshStandardMaterial({ color: 0x0f2a2a, roughness: 0.3, metalness: 0.4, emissive: 0x0f3d3a, emissiveIntensity: 0.8 })); b.position.y = 3.5; group.add(b);
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(9, 7, 7)), new THREE.LineBasicMaterial({ color: 0x29b6f6, transparent: true, opacity: 0.7 })); edges.position.y = 3.5; group.add(edges);
+  const core = new THREE.Mesh(new THREE.BoxGeometry(5.5, 6.6, 4.3), new THREE.MeshBasicMaterial({ color: 0x29b6f6, transparent: true, opacity: 0.2 })); core.position.y = 3.5; group.add(core);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 4, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })); mast.position.y = 9; group.add(mast);
+  const dish = new THREE.Mesh(new THREE.SphereGeometry(0.9, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xe0f7ff, emissive: 0x29b6f6, emissiveIntensity: 0.8 })); dish.position.y = 10.8; dish.rotation.x = Math.PI; group.add(dish);
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 2.2), new THREE.MeshBasicMaterial({ color: 0x29b6f6 })); door.position.set(-3.2, 1.5, 3.56); group.add(door);
+  group.traverse((o) => { o.userData.kind = "tg"; });
+  const label = textSprite([{ text: "TELEGRAM", bold: true, size: 40, color: "#29b6f6" }, { text: "gold signals · paper", size: 28, color: "#cfd0ff" }, { text: "—", size: 30 }, { text: "—", size: 26 }], { w: 720, h: 240, scale: 6.5 });
+  label.position.y = 15.5; group.add(label);
+  const room = makeRoom("TELEGRAM", 8);
+  room.cap.material.color.setHex(0x29b6f6); room.cap.material.emissive.setHex(0x29b6f6);
+  return { group, label, room, core };
+})();
+function drawTgCall(mon, t) {
+  const c = mon.userData.canvas, g = c.getContext("2d"), o = t.open, px = o ? (((t.prices || {})[o.symbol]) || t.price) : null;
+  header(g, c, "CURRENT CALL", `gold ${t.price ? t.price.toFixed(2) : "—"}${o && o.symbol && o.symbol !== "XAUUSD" && px ? ` · ${o.symbol} ${px}` : ""} · ${(t.updated || "").slice(11, 19)} Dubai · live`);
+  if (o) {
+    const buy = o.side === "BUY", pnl = px ? ((buy ? px - o.fill : o.fill - px)) : 0, pip = o.pip || 0.1;
+    g.fillStyle = buy ? "#1f7a46" : "#a8323e"; roundRect(g, 36, 100, c.width - 72, 100, 10); g.fill();
+    g.fillStyle = "#fff"; g.font = "800 36px ui-monospace, Menlo, monospace"; g.fillText(`${buy ? "▲ BUY" : "▼ SELL"} ${o.symbol || "gold"} · filled ${o.fill} (posted ${o.posted})`, 56, 145);
+    const oz = o.units || o.oz || t.oz || 1, dollars = pnl * oz, igd = (o.deal_id && (!o.symbol || o.symbol === "XAUUSD")) ? pnl * 10 : null;
+    g.font = "700 28px ui-monospace, Menlo, monospace"; g.fillStyle = pnl >= 0 ? "#b8ffd0" : "#ffd0d0"; g.fillText(`${pnl >= 0 ? "+" : ""}${(pnl / pip).toFixed(0)} pips · ${dollars >= 0 ? "+" : "−"}$${Math.abs(dollars).toFixed(2)} paper${igd !== null ? ` · ${igd >= 0 ? "+" : "−"}$${Math.abs(igd).toFixed(0)} IG` : ""} · stop ${o.sl ?? "—"} · tp ${(o.tps || []).join(", ") || "—"}`, 56, 185);
+    g.fillStyle = C.muted; g.font = "600 20px system-ui, sans-serif"; g.fillText(`opened ${(o.opened || "").slice(11, 16)} UTC · high ${o.high} · low ${o.low}${o.moves?.length ? " · stop moved " + o.moves.length + "x" : ""}`, 36, 232);
+  } else { g.fillStyle = C.muted; g.font = "600 28px system-ui, sans-serif"; g.fillText("no open call · waiting for the channel", 36, 150); }
+  g.fillStyle = C.cyan; g.font = "800 28px system-ui, sans-serif"; g.fillText("LOG", 36, 290);
+  g.font = "500 21px ui-monospace, Menlo, monospace"; g.fillStyle = C.text;
+  (t.log || []).slice(-9).reverse().forEach((l, i) => g.fillText(l.length > 70 ? l.slice(0, 69) + "…" : l, 36, 322 + i * 30));
+  mon.userData.tex.needsUpdate = true;
+}
+function drawTgLedger(mon, t) {
+  const c = mon.userData.canvas, g = c.getContext("2d"), L = t.ledger || [];
+  header(g, c, "CALLS LEDGER", `${t.calls || 0} calls since ${t.started || "—"}`);
+  g.font = "800 44px system-ui, sans-serif"; g.fillStyle = pnlColor(t.pnl || 0); g.fillText(`${(t.pnl || 0) >= 0 ? "+" : ""}$${Math.abs(t.pnl || 0).toFixed(0)}`, 36, 136);
+  g.fillStyle = C.text; g.font = "600 22px system-ui, sans-serif"; g.fillText(`${t.wins || 0} wins · ${t.losses || 0} losses${(t.wins + t.losses) ? " · " + Math.round(100 * t.wins / (t.wins + t.losses)) + "% win rate" : ""} · ${t.lot_oz || 1} oz per call`, 36, 168);
+  g.fillStyle = C.muted; g.font = "700 17px system-ui, sans-serif"; [[36, "WHEN"], [200, "SIDE"], [280, "MARKET"], [400, "POSTED"], [520, "FILLED"], [640, "EXIT"], [760, "HOW"], [960, "PIPS"], [1090, "P&L"]].forEach(([x, h]) => { g.textAlign = x >= 960 ? "right" : "left"; g.fillText(h, x >= 960 ? x + 80 : x, 205); });
+  g.fillStyle = "rgba(255,255,255,.1)"; g.fillRect(36, 213, c.width - 72, 1);
+  g.font = "500 20px ui-monospace, Menlo, monospace";
+  L.slice(0, 11).forEach((r, i) => {
+    const y = 244 + i * 32; g.textAlign = "left";
+    g.fillStyle = C.text; g.fillText((r.closed || "").slice(5, 16).replace("T", " "), 36, y);
+    g.fillStyle = r.side === "BUY" ? C.good : C.bad; g.fillText(r.side, 200, y);
+    g.fillStyle = C.text; g.fillText(r.symbol || "XAUUSD", 280, y); g.fillText(String(r.posted), 400, y); g.fillText(String(r.fill), 520, y); g.fillText(String(r.exit), 640, y); g.fillText(r.how.length > 16 ? r.how.slice(0, 15) + "…" : r.how, 760, y);
+    g.textAlign = "right"; g.fillStyle = pnlColor(r.pnl); g.fillText(`${r.pips >= 0 ? "+" : ""}${r.pips.toFixed(0)}`, 1040, y); g.fillText(`${r.pnl >= 0 ? "+" : ""}${r.pnl.toFixed(2)}`, 1170, y);
+  });
+  if (!L.length) { g.textAlign = "left"; g.fillStyle = C.muted; g.fillText("no closed calls yet", 36, 244); }
+  mon.userData.tex.needsUpdate = true;
+}
+function drawTgMessages(mon, t) {
+  const c = mon.userData.canvas, g = c.getContext("2d"), M = t.messages || [];
+  header(g, c, "CHANNEL", "last messages · what the parser made of them");
+  g.font = "500 19px ui-monospace, Menlo, monospace";
+  M.slice(0, 13).forEach((m, i) => {
+    const y = 118 + i * 34, tag = m.kind === "entry" ? (m.side === "BUY" ? "▲ BUY " : "▼ SELL") : m.kind === "move_sl" ? "✏ STOP" : m.kind === "set_tp" ? "⚑ TP" : m.kind === "close" ? "✓ CLOSE" : "· noise";
+    g.textAlign = "left"; g.fillStyle = m.kind === "entry" ? (m.side === "BUY" ? C.good : C.bad) : m.kind === "noise" ? C.muted : C.warn; g.fillText(tag + (m.symbol && m.kind !== "noise" ? " " + m.symbol.replace("?", "?") : ""), 36, y);
+    g.fillStyle = C.muted; g.fillText((m.ts || "").slice(11, 16), 150, y);
+    g.fillStyle = m.kind === "noise" ? C.muted : C.text; const txt = (m.text || "").replace(/\s+/g, " "); g.fillText(txt.length > 78 ? txt.slice(0, 77) + "…" : txt, 230, y);
+  });
+  if (!M.length) { g.fillStyle = C.muted; g.fillText("nothing received yet", 36, 120); }
+  mon.userData.tex.needsUpdate = true;
+}
+const vaultSign = textSprite([{ text: "THE VAULT", bold: true, size: 36, color: "#ffcf4a" }, { text: "—", bold: true, size: 44, color: "#2fd37a" }, { text: "tap for payroll", size: 26, color: "#cfd0ff" }], { w: 640, h: 210, scale: 4 });
+vaultSign.position.set(0, 15.5, 0); scene.add(vaultSign);
+const todaySign = textSprite([{ text: "TODAY", bold: true, size: 30, color: "#cfd0ff" }, { text: "—", bold: true, size: 56, color: "#2fd37a" }], { w: 480, h: 170, scale: 3.4 });
+todaySign.position.set(0, 20.5, 0); scene.add(todaySign);
+
+// ---------- data -> scene ----------
+// One definition everywhere: "earned"/"vault"/"today" = closed trades from the journal; open P&L is shown separately.
+let last = null, inside = null, seenEvents = null;
+function shoot(t, color, dur = 1800) { t.queue.push({ color, dur }); }
+function detectEvents(events) {
+  // fire a one-off beam for each NEW event since the last poll (the first poll only records what exists)
+  const keys = new Set(events.map((e) => e.ts + "|" + e.worker + "|" + e.text));
+  if (seenEvents) {
+    [...events].reverse().forEach((e) => {
+      const k = e.ts + "|" + e.worker + "|" + e.text;
+      if (seenEvents.has(k)) return;
+      const t = towers.get(e.worker); if (!t) return;
+      if (e.kind === "entry") shoot(t, /▼/.test(e.text) ? COL.bad : COL.good, 2200);
+      else if (e.kind === "exit") shoot(t, (e.pnl || 0) > 0 ? COL.good : (e.pnl || 0) < 0 ? COL.bad : COL.white, 2600);
+      else if (e.kind === "trail") shoot(t, COL.warn, 1200);
+      else if (e.kind === "off") shoot(t, COL.violet, 1400);
+    });
+  }
+  seenEvents = keys;
+}
+function applyData(d) {
+  last = d;
+  const st = d.state || {}, ws = st.workers || [], days = d.days || [], trades = d.trades || [];
+  const todayKey = ws[0]?.day;
+  const todayRow = days.find((x) => x.day === todayKey);
+  const earnedBy = {}; days.forEach((day) => Object.entries(day.workers || {}).forEach(([k, v]) => { earnedBy[k] = (earnedBy[k] || 0) + v; }));
+  const maxAbs = Math.max(1500, ...ws.map((x) => Math.abs(earnedBy[x.name] || 0)));
+  ws.forEach((w, i) => {
+    const t = towers.get(w.name) || makeTower(w.name, i, ws.length);
+    const earned = earnedBy[w.name] || 0;
+    const dayPnl = todayRow?.workers?.[w.name] || 0;
+    const open = w.open_pnl || 0;
+    setHeight(t, 22);   // all towers the same height; earnings live on the label and the sign
+    const inTrade = w.status === "in_trade", off = w.status === "off_duty";
+    const side = w.position?.side || w.signal?.side || (/▼/.test(w.signal?.label || "") ? "PUT" : "CALL");
+    const color = inTrade ? (side === "CALL" ? COL.good : COL.bad) : off ? COL.violet : (side === "PUT" ? COL.bad : COL.cyan);
+    t.beacon.material.color.setHex(color); t.room.cap.material.color.setHex(color); t.room.cap.material.emissive.setHex(color);
+    t.charge = w.signal?.charge || 0; t.inTrade = inTrade; t.off = off; t.color = color;
+    const stat = inTrade ? `${side === "CALL" ? "▲" : "▼"} in trade ×${w.position.qty} · open ${fmt$(open)}` : off ? (w.off_reason || "off duty") : (w.signal?.charge || 0) > 0.05 ? `charging ${side === "PUT" ? "▼ PUT" : "▲ CALL"} ${Math.round((w.signal?.charge || 0) * 100)}%` : "watching";
+    const tb = (d.bars?.bars || {})[w.ticker] || [], chg = tb.length ? (tb[tb.length - 1].c / tb[0].o - 1) * 100 : 0;
+    t.label.userData.draw([{ text: (i === 0 ? "★ " : "") + w.name, bold: true, size: 40, color: "#ffcf4a" }, { text: stat, size: 30, color: inTrade ? "#ffcf4a" : "#cfd0ff" }, { text: "earned " + fmt$(earned), size: 30, color: earned >= 0 ? "#2fd37a" : "#ff7a7a" },
+      { text: tb.length ? `${w.ticker} ${tb[tb.length - 1].c.toFixed(2)} ${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%` : w.ticker, size: 26, color: chg >= 0 ? "#2fd37a" : "#ff7a7a" }]);
+    const dayTotal = dayPnl + open;  // colour by where the day really stands, open trade included
+    t.sign.userData.draw([{ text: w.name + " · today", bold: true, size: 40 }, { text: (open ? `${fmt$(dayTotal)}  (${fmt$(dayPnl)} closed, ${fmt$(open)} open)` : fmt$(dayPnl)), bold: true, size: open ? 32 : 40, color: dayTotal > 0 ? "#2fd37a" : dayTotal < 0 ? "#ff7a7a" : "#e8e8f8" }]);
+    t.room.nameSign.userData.draw([{ text: w.name + " · " + w.ticker, bold: true, size: 44, color: "#ffcf4a" }, { text: stat, size: 30, color: inTrade ? "#ffcf4a" : "#cfd0ff" }]);
+    const lastT = trades.find((x) => x.worker === w.name && x.day === todayKey) || null;
+    drawScanner(t.room.mons[0], w, lastT); drawLiveChart(t.room.mons[1], w, (d.bars?.bars || {})[w.ticker] || [], trades, todayKey);
+    drawPerformance(t.room.mons[2], w, days, trades); drawTrades(t.room.mons[3], w, trades, todayKey);
+    t.room.body.userData.inTrade = inTrade;
+  });
+  detectEvents(d.events || []);
+  billboards.forEach((bb, ticker) => drawBillboard(bb, ticker, (d.bars?.bars || {})[ticker] || [], trades, todayKey, ws));
+  drawLeaderboard(ws, days, todayKey);
+  if (bigTicker) drawBig();
+  const tgd = d.telegram;
+  if (tgd) {
+    const pnl = tgd.pnl || 0, o = tgd.open, oPx = o ? (((tgd.prices || {})[o.symbol]) || tgd.price) : null;
+    const oPnl = (o && oPx) ? ((o.side === "BUY" ? oPx - o.fill : o.fill - oPx) * (o.units || o.oz || tgd.oz || 1)) : 0;
+    tg.label.userData.draw([{ text: "TELEGRAM", bold: true, size: 40, color: "#29b6f6" }, { text: o ? `${o.side} ${o.symbol || "gold"} open · ${oPnl >= 0 ? "+" : "−"}$${Math.abs(oPnl).toFixed(2)} running` : "waiting for a call", size: 28, color: o ? (oPnl >= 0 ? "#2fd37a" : "#ff7a7a") : "#cfd0ff" }, { text: "own ledger " + (pnl >= 0 ? "+" : "−") + "$" + Math.abs(pnl).toFixed(0) + " closed", size: 30, color: pnl >= 0 ? "#2fd37a" : "#ff7a7a" }, { text: `${tgd.calls || 0} calls · ${tgd.wins || 0}W / ${tgd.losses || 0}L · gold ${tgd.price ? tgd.price.toFixed(2) : "—"}`, size: 26, color: "#cfd0ff" }]);
+    tg.core.material.opacity = o ? 0.45 + 0.15 * Math.sin(performance.now() / 300) : 0.2;
+    tg.room.nameSign.userData.draw([{ text: "TELEGRAM · signal follower · any instrument", bold: true, size: 44, color: "#29b6f6" }, { text: "paper · separate ledger · not in the vault", size: 30, color: "#cfd0ff" }]);
+    drawTgCall(tg.room.mons[0], tgd); drawTgLedger(tg.room.mons[1], tgd); drawTgMessages(tg.room.mons[2], tgd);
+    const g4 = tg.room.mons[3].userData.canvas.getContext("2d"), cv4 = tg.room.mons[3].userData.canvas;
+    header(g4, cv4, "RULES", `copying the channel · ${tgd.oz || 1} oz per gold call`); g4.font = "500 21px ui-monospace, Menlo, monospace"; g4.fillStyle = C.text; g4.textAlign = "left";
+    ["enter at the price when the message arrives (not the posted price); both are recorded", "stop and first target exactly as posted; stop moved when the channel says so", "\"TP DONE\" / close messages close at market; a new call on the same instrument closes the old one", "nothing here is counted in the vault or the day strip: separate test, separate totals"].forEach((l, i) => g4.fillText(l, 36, 125 + i * 32));
+    tg.room.mons[3].userData.tex.needsUpdate = true;
+  } else {
+    tg.label.userData.draw([{ text: "TELEGRAM", bold: true, size: 40, color: "#29b6f6" }, { text: "not connected yet", size: 28, color: "#cfd0ff" }, { text: "—", size: 30 }, { text: "needs TG_API_ID / TG_API_HASH", size: 24, color: "#8484a0" }]);
+  }
+  const mom = d.momentum;
+  if (mom) {
+    const pnl = mom.pnl || 0, hold = Object.keys(mom.holdings || {}).join(" + ") || "cash";
+    slow.label.userData.draw([{ text: "MOMENTUM", bold: true, size: 40, color: "#ffcf4a" }, { text: "holding " + hold, size: 28, color: "#cfd0ff" }, { text: "earned " + fmt$(pnl), size: 30, color: pnl >= 0 ? "#2fd37a" : "#ff7a7a" }, { text: `$${Math.round(mom.equity_now || mom.capital).toLocaleString()} of $${Math.round(mom.capital).toLocaleString()} · next move ${mom.next_rebalance || "—"}`, size: 24, color: "#cfd0ff" }]);
+    slow.room.nameSign.userData.draw([{ text: "MOMENTUM · the slow bot", bold: true, size: 44, color: "#ffcf4a" }, { text: "holding " + hold + " · " + fmt$(pnl), size: 30, color: "#cfd0ff" }]);
+    drawSlowHoldings(slow.room.mons[0], mom); drawSlowRanking(slow.room.mons[1], mom); drawSlowEquity(slow.room.mons[2], mom);
+    const tr = (mom.trades || []).slice(0, 4); const g = slow.room.mons[3].userData.canvas.getContext("2d"), cv = slow.room.mons[3].userData.canvas;
+    header(g, cv, "MOVES", "one rebalance a month"); g.font = "500 22px ui-monospace, Menlo, monospace"; g.fillStyle = C.text; g.textAlign = "left";
+    tr.forEach((t, i) => g.fillText(`${t.ts.slice(0, 16).replace("T", " ")}  ${t.side.toUpperCase().padEnd(4)} ${t.symbol.padEnd(4)} ${t.qty.toFixed(3)} @ ${t.price.toFixed(2)}  $${Math.round(t.value).toLocaleString()}  ${t.reason}`, 36, 130 + i * 34));
+    if (!tr.length) g.fillText("no moves yet", 36, 130);
+    slow.room.mons[3].userData.tex.needsUpdate = true;
+  }
+  if (inside && inside !== "MOMENTUM" && inside !== "TELEGRAM") {
+    const w = ws.find((x) => x.name === inside);
+    if (w) { $("#btnPause").textContent = w.paused ? "▶ Resume this bot" : "⏸ Pause this bot"; $("#btnPause").className = w.paused ? "good" : "warn";
+      $("#btnClose").disabled = !w.position; $("#btnClose").className = w.position ? "bad" : ""; }
+  }
+  const total = days.reduce((a, x) => a + x.pnl, 0);
+  const open = ws.reduce((a, w) => a + (w.open_pnl || 0), 0);
+  const today = todayRow ? todayRow.pnl : 0;
+  vaultSign.userData.draw([{ text: `THE VAULT · ${days.length} TRADING DAYS`, bold: true, size: 32, color: "#ffcf4a" }, { text: fmt$(total), bold: true, size: 52, color: total >= 0 ? "#2fd37a" : "#ff7a7a" }, { text: `${ws.length} workers on shift · closed trades · tap for payroll`, size: 26, color: "#cfd0ff" }]);
+  const best = days.length ? days.reduce((a, x) => (x.pnl > a.pnl ? x : a)) : null;
+  const isBest = best && todayKey && best.day === todayKey && best.pnl > 0 && days.length > 1;
+  todaySign.userData.draw([{ text: isBest ? "🔥 NEW BEST DAY" : (todayKey ? dayLabel(todayKey).toUpperCase() : "TODAY"), bold: true, size: 30, color: isBest ? "#ffcf4a" : "#cfd0ff" }, { text: fmt$(today) + (open ? `  open ${fmt$(open)}` : ""), bold: true, size: open ? 40 : 56, color: today >= 0 ? "#2fd37a" : "#ff7a7a" }]);
+  // HUD
+  const m = st.market || (st.mode === "replay" ? "replay" : "no data");
+  $("#market").textContent = m === "open" ? "LIVE" : m === "closed" ? "market closed" : m;
+  $("#market").className = "pill " + (m === "open" ? "live" : "closed");
+  if (st.error) { $("#market").textContent = "error: " + st.error.slice(0, 60); $("#market").className = "pill bad"; }
+  $("#vault").innerHTML = `vault <b class="${cls(total)}">${fmt$(total)}</b> · ${days.length}d closed`;
+  $("#today").innerHTML = `today <b class="${cls(today)}">${fmt$(today)}</b> · ${todayRow ? todayRow.trades : 0} closed`;
+  $("#open").innerHTML = `open <b class="${cls(open)}">${fmt$(open)}</b>`;
+  const perContract = ws.length ? ws.reduce((a, w) => a + (w.config?.contracts || 1), 0) / ws.length : 1;
+  const his = (today + open) * 38 / perContract;
+  $("#hisSize").innerHTML = `at his size (38×) <b class="${cls(his)}">${fmt$(his)}</b>`;
+  $("#cards").innerHTML = ws.map((w, i) => {
+    const dayPnl = todayRow?.workers?.[w.name] || 0, open = w.open_pnl || 0;
+    return `<div class="card ${inside === w.name ? "on" : ""}" data-w="${esc(w.name)}"><div class="n">${i === 0 ? "<span>★</span>" : ""}${esc(w.name)}</div><div class="s">${w.status === "in_trade" ? "🟡 in trade" : w.status === "off_duty" ? "🔴 " + esc(w.off_reason || "off duty") : "🟢 " + esc(w.signal?.label || "watching")}</div><div class="p ${cls(dayPnl + open)}">${fmt$(dayPnl + open)}${open ? `<small>${fmt$(dayPnl)} closed · <span class="${cls(open)}">${fmt$(open)} open</span></small>` : ""}</div></div>`;
+  }).join("");
+  if (d.telegram) {
+    const tt = d.telegram, tp = tt.pnl || 0, o = tt.open, px = o ? (((tt.prices || {})[o.symbol]) || tt.price) : null;
+    const openPnl = (o && px) ? ((o.side === "BUY" ? px - o.fill : o.fill - px) * (o.units || o.oz || tt.oz || 1)) : 0;
+    const openPips = (o && px) ? (o.side === "BUY" ? px - o.fill : o.fill - px) / (o.pip || 0.1) : 0;
+    const fmt2 = (v) => (v >= 0 ? "+" : "−") + "$" + Math.abs(v).toFixed(2);
+    $("#cards").insertAdjacentHTML("beforeend", `<div class="card ${inside === "TELEGRAM" ? "on" : ""}" data-w="TELEGRAM" style="border-color:rgba(41,182,246,.5)"><div class="n"><span style="color:#29b6f6">📡</span>TELEGRAM</div><div class="s">${o ? esc((o.side === "BUY" ? "⬆️ " : "⬇️ ") + o.side + " " + (o.symbol || "gold") + " open · " + (openPips >= 0 ? "+" : "") + openPips.toFixed(0) + " pips") : "waiting for a call"} · ${tt.calls || 0} calls · ${tt.oz || 10} oz</div><div class="p ${cls(tp + openPnl)}">${fmt2(tp + openPnl)}<small>${o ? `closed ${fmt2(tp)} · <span class="${cls(openPnl)}">open ${fmt2(openPnl)}</span>` : "own ledger"}</small></div></div>`);
+  }
+  if (d.momentum) { const mo = d.momentum, mpnl = mo.pnl || 0; $("#cards").insertAdjacentHTML("beforeend", `<div class="card ${inside === "MOMENTUM" ? "on" : ""}" data-w="MOMENTUM" style="border-color:rgba(255,207,74,.5)"><div class="n"><span>🐢</span>MOMENTUM</div><div class="s">${esc(Object.keys(mo.holdings || {}).join(" + ") || "cash")} · next ${esc(mo.next_rebalance || "")}</div><div class="p ${cls(mpnl)}">${fmt$(mpnl)}<small>of $${Math.round(mo.capital).toLocaleString()}</small></div></div>`); }
+  $("#cards").querySelectorAll(".card").forEach((c) => (c.onclick = () => enter(c.dataset.w)));
+  $("#nav").innerHTML = `<button data-go="overview">⌂ outside</button><button data-go="vault">◉ vault</button><button data-go="trades">📋 trades</button><button data-go="his">⚔ him vs us</button>` + ws.map((w, i) => `<button data-go="${esc(w.name)}">${i + 1} · ${esc(w.name)}</button>`).join("") + (d.momentum ? `<button data-go="MOMENTUM">🐢 momentum</button>` : "") + `<button data-go="TELEGRAM">📡 telegram</button>`;
+  $("#nav").querySelectorAll("button").forEach((b) => (b.onclick = () => (b.dataset.go === "overview" ? leave() : b.dataset.go === "vault" ? payroll() : b.dataset.go === "trades" ? tradeCards() : b.dataset.go === "his" ? hisView() : enter(b.dataset.go))));
+  const shown = days.slice(-14);
+  $("#days").innerHTML = shown.map((x) => `<div class="day ${best && x === best ? "best" : ""} ${x.day === todayKey ? "today" : ""}" title="${x.trades} trades"><div class="d">${dayLabel(x.day)}</div><div class="v ${cls(x.pnl)}">${fmt$(x.pnl)}</div></div>`).join("") || `<div class="day"><div class="d">no closed days yet</div></div>`;
+  $("#days").querySelectorAll(".day").forEach((el) => (el.onclick = payroll));
+  const ev = (d.events || []).filter((e) => e.kind === "entry" || e.kind === "exit" || e.kind === "off").slice(0, 25);
+  $("#tape").innerHTML = ev.map((e) => `<span><span class="wn">${esc(e.worker)}</span> ${e.ts.slice(0, 10) === todayKey ? "" : e.ts.slice(5, 10).replace("-", "/") + " "}${hm(e.ts)} ${esc(e.text)}</span>`).join("") || `<span style="color:var(--muted)">waiting for the first trade…</span>`;
+}
+
+// ---------- trade cards, like his trade popups ----------
+function tradeCard(t, open) {
+  const pnl = open ? (t.open_pnl || 0) : t.pnl, ret = open ? (t.entry ? ((t.mark || t.entry) / t.entry - 1) : 0) : t.ret;
+  const held = open ? Math.max(0, Math.round((Date.now() - new Date(t.entry_ts).getTime()) / 60000)) : t.held_min;
+  return `<div class="tcard ${open ? "open" : pnl >= 0 ? "win" : "loss"}">
+    <div class="h"><span>${esc(t.worker)}</span><span>${open ? "OPEN" : ""}</span></div>
+    <div class="sub"><b>${t.side === "CALL" ? "▲" : "▼"} ${t.qty} ${esc(t.ticker || t.symbol.slice(0, 3))} ${t.side}</b> · ${esc(t.strategy || "")}</div>
+    <div class="big ${cls(pnl)}">${fmt$(pnl)}</div>
+    <div class="row"><span>Day</span><b>${dayLabel(t.day)}</b></div>
+    <div class="row"><span>Entry</span><b>${hm(t.entry_ts)} · ${t.underlying_entry ? (t.ticker || "") + " " + t.underlying_entry.toFixed(2) : ""}</b></div>
+    <div class="row"><span>Option bought</span><b>$${(open ? t.entry : t.entry_price).toFixed(2)} × ${t.qty}</b></div>
+    <div class="row"><span>Exit</span><b>${open ? "—" : hm(t.exit_ts) + (t.underlying_exit ? " · " + t.underlying_exit.toFixed(2) : "")}</b></div>
+    <div class="row"><span>Option sold</span><b>${open ? "mark " + (t.mark || 0).toFixed(2) : "≈ $" + t.exit_price.toFixed(2)}</b></div>
+    <div class="row"><span>Held</span><b>${held} min</b></div>
+    <div class="row"><span>How it closed</span><b>${open ? "still open" : esc(t.how)}</b></div>
+    <div class="row"><span>Return</span><b class="${cls(ret)}">${(ret * 100).toFixed(1)}%</b></div>
+  </div>`;
+}
+function tradeCards() {
+  if (!last) return;
+  const ws = last.state?.workers || [], trades = last.trades || [], todayKey = ws[0]?.day;
+  const open = ws.filter((w) => w.position).map((w) => ({ ...w.position, worker: w.name, ticker: w.ticker, strategy: w.strategy, open_pnl: w.open_pnl, day: w.day }));
+  const today = trades.filter((t) => t.day === todayKey), older = trades.filter((t) => t.day !== todayKey).slice(0, 12);
+  $("#tcards").innerHTML = `<h3>Open now</h3>${open.map((t) => tradeCard(t, true)).join("") || "<div class='tcard'>nothing open</div>"}
+    <h3>Today</h3>${today.map((t) => tradeCard(t)).join("") || "<div class='tcard'>no closed trades yet</div>"}
+    <h3>Earlier</h3>${older.map((t) => tradeCard(t)).join("")}
+    <div class="x"><button type="button" id="tclose">Close</button></div>`;
+  $("#tclose").onclick = () => $("#tradesOverlay").classList.remove("show");
+  $("#tradesOverlay").classList.add("show");
+}
+$("#tradesOverlay").onclick = (e) => { if (e.target === $("#tradesOverlay")) $("#tradesOverlay").classList.remove("show"); };
+
+// ---------- him vs us: paste his Discord feed, see both sides minute by minute ----------
+let hisDay = null, hisTicker = "all";
+function hisView() {
+  if (!last) return;
+  const his = last.his || [], ours = last.trades || [];
+  const days = [...new Set(his.map((t) => t.day).concat(ours.map((t) => t.day)))].sort().reverse();
+  if (!hisDay || !days.includes(hisDay)) hisDay = days[0];
+  const tickers = [...new Set(his.map((t) => t.ticker).concat(ours.map((t) => t.ticker)))].sort();
+  const tk = (t) => hisTicker === "all" || t.ticker === hisTicker;
+  const H = his.filter((t) => t.day === hisDay && tk(t)), O = ours.filter((t) => t.day === hisDay && tk(t));
+  const rows = H.map((t) => ({ who: t.trader, ours: false, ts: t.entry_ts, out: t.exit_ts, side: t.side, qty: t.qty, strike: t.strike, tk: t.ticker, inP: t.entry_price, outP: t.exit_price, held: t.held_sec != null ? t.held_sec : null, pnl: t.pnl, ret: t.ret, how: "" }))
+    .concat(O.map((t) => ({ who: "us · " + t.worker, ours: true, ts: t.entry_ts, out: t.exit_ts, side: t.side, qty: t.qty, strike: Number((t.symbol || "").slice(-8)) / 1000, tk: t.ticker, inP: t.entry_price, outP: t.exit_price, held: t.held_min * 60, pnl: t.pnl, ret: t.ret, how: t.how })))
+    .sort((a, b) => (a.ts || "").localeCompare(b.ts || ""));
+  const sum = (arr) => arr.reduce((a, t) => a + (t.pnl || 0), 0), wins = (arr) => arr.filter((t) => t.pnl > 0).length;
+  const traders = [...new Set(H.map((t) => t.trader))];
+  const perC = (arr) => arr.length ? arr.reduce((a, t) => a + t.pnl / t.qty, 0) / arr.length : 0;
+  $("#his").innerHTML = `<h2>⚔ him vs us</h2>
+    <div class="legend"><span class="tag him">HIM</span>his bots from the Discord feed &nbsp; <span class="tag us">US</span>our bots from the paper account &nbsp;·&nbsp; one timeline, sorted by the second each option was bought. Compare the <b>per contract</b> and <b>held</b> columns at the same minute.</div>
+    <div class="bar"><select id="hisDaySel">${days.map((d) => `<option value="${d}" ${d === hisDay ? "selected" : ""}>${dayLabel(d)}</option>`).join("")}</select>
+      <span class="filters" style="margin:0">${["all", ...tickers].map((x) => `<button type="button" class="ghost ${hisTicker === x ? "on" : ""}" data-tk="${x}">${x}</button>`).join("")}</span>
+</div>
+    <table class="sumtab">
+      ${(() => { const cols = traders.map((n) => ({ tag: "him", name: n, a: H.filter((t) => t.trader === n) })).concat([{ tag: "us", name: "our bots", a: O }]);
+        const cell = (c, f) => `<td class="r">${f(c.a)}</td>`;
+        const row = (label, f) => `<tr><th>${label}</th>${cols.map((c) => cell(c, f)).join("")}</tr>`;
+        return `<tr><th></th>${cols.map((c) => `<th class="r"><span class="tag ${c.tag}">${c.tag.toUpperCase()}</span><br>${esc(c.name)}</th>`).join("")}</tr>`
+          + row("P&amp;L", (a) => `<b class="${cls(sum(a))}">${fmt$(sum(a))}</b>`)
+          + row("trades", (a) => a.length)
+          + row("wins", (a) => wins(a))
+          + row("win rate", (a) => a.length ? Math.round(100 * wins(a) / a.length) + "%" : "—")
+          + row("avg per contract per trade", (a) => `<span class="${cls(perC(a))}">${fmt$(perC(a))}</span>`)
+          + row("contracts per trade", (a) => a.length ? (a.reduce((x, t) => x + t.qty, 0) / a.length).toFixed(1) : "—")
+          + row("avg held", (a) => { const h = a.filter((t) => t.held_sec != null || t.held_min != null); if (!h.length) return "—"; const sec = h.reduce((x, t) => x + (t.held_sec != null ? t.held_sec : t.held_min * 60), 0) / h.length; return sec < 120 ? Math.round(sec) + "s" : Math.round(sec / 60) + "m"; }); })()}
+    </table>
+    <table><tr><th>in</th><th>who</th><th>trade</th><th class="r">qty</th><th class="r">in</th><th class="r">out</th><th class="r">held</th><th>closed</th><th class="r">ret</th><th class="r">P&amp;L</th><th class="r">per contract</th></tr>
+    ${rows.map((r) => `<tr class="${r.ours ? "ours" : "his"}"><td>${(r.ts || "").slice(11, 19)}</td><td><span class="tag ${r.ours ? "us" : "him"}">${r.ours ? "US" : "HIM"}</span>${esc(r.ours ? r.who.replace("us · ", "") : r.who)}</td><td>${r.tk} ${r.strike || ""} ${r.side === "CALL" ? "▲" : "▼"} ${r.side}</td><td class="r">${r.qty}</td><td class="r">${r.inP.toFixed(2)}</td><td class="r">${r.outP ? r.outP.toFixed(2) : "—"}</td><td class="r">${r.held == null ? "—" : r.held < 120 ? r.held + "s" : Math.round(r.held / 60) + "m"}</td><td>${(r.out || "").slice(11, 19)} ${esc(r.how)}</td><td class="r ${cls(r.ret)}">${((r.ret || 0) * 100).toFixed(1)}%</td><td class="r ${cls(r.pnl)}"><b>${fmt$(r.pnl)}</b></td><td class="r ${cls(r.pnl)}">${fmt$(r.pnl / r.qty)}</td></tr>`).join("") || "<tr><td colspan=11>nothing on this day yet</td></tr>"}</table>
+    <h2 style="margin-top:14px">paste his feed</h2>
+    <textarea id="hisText" placeholder="Paste the Discord messages here (BOUGHT / SOLD lines with their times). Duplicates are ignored."></textarea>
+    <div class="bar"><button type="button" id="hisImport">Import</button><span id="hisMsg" style="color:var(--text-2);font-size:12px"></span><button type="button" class="ghost" id="hisClose" style="margin-left:auto">Close</button></div>`;
+  $("#hisDaySel").onchange = (e) => { hisDay = e.target.value; hisView(); };
+  $("#his").querySelectorAll("[data-tk]").forEach((b) => (b.onclick = () => { hisTicker = b.dataset.tk; hisView(); }));
+  $("#hisClose").onclick = () => $("#hisOverlay").classList.remove("show");
+  $("#hisImport").onclick = async () => {
+    const text = $("#hisText").value; if (!text.trim()) return;
+    const r = await fetch("/api/his", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
+    const j = await r.json(); $("#hisMsg").textContent = `parsed ${j.parsed} trades, ${j.added} new`;
+    await poll(); hisDay = null; hisView();
+  };
+  $("#hisOverlay").classList.add("show");
+}
+$("#hisOverlay").onclick = (e) => { if (e.target === $("#hisOverlay")) $("#hisOverlay").classList.remove("show"); };
+
+// ---------- big chart: a billboard, full screen, with every trade of the day on it ----------
+let bigTicker = null, bigHits = [], bigHover = null;
+function bigChart(ticker) { bigTicker = ticker; bigHover = null; $("#chartOverlay").classList.add("show"); drawBig(); }
+function drawBig() {
+  if (!bigTicker || !last) return;
+  const c = $("#bigCanvas"), g = c.getContext("2d"), ws = last.state?.workers || [], todayKey = ws[0]?.day;
+  g.fillStyle = "#07061c"; g.fillRect(0, 0, c.width, c.height);
+  const bars = (last.bars?.bars || {})[bigTicker] || [], trades = (last.trades || []).filter((t) => t.ticker === bigTicker && t.day === todayKey);
+  const open = ws.filter((w) => w.ticker === bigTicker && w.position).map((w) => ({ ...w.position, worker: w.name, open_pnl: w.open_pnl || 0 }));
+  const barsDay = last.bars?.day, stale = barsDay && todayKey && barsDay !== todayKey;
+  bigHits = [];
+  drawPrice(g, { x: 16, y: 12, w: c.width - 32, h: c.height - 24 }, bars, { title: bigTicker + " · " + (barsDay ? dayLabel(barsDay) : "") + (stale ? " (last session)" : ""), big: true, trades, open, hits: bigHits });
+  if (bigHover) drawTradeTip(g, c, bigHover);
+  const pnl = trades.reduce((a, t) => a + t.pnl, 0) + open.reduce((a, o) => a + o.open_pnl, 0);
+  const lastBar = bars.length ? bars[bars.length - 1].t.slice(11, 16) : "—";
+  $("#bigTitle").innerHTML = `${bigTicker} · ${barsDay ? dayLabel(barsDay) : ""} · last bar ${lastBar} ET${stale ? " · market not open yet, showing the last session" : ""} · ${trades.length} closed, ${open.length} open · <b class="${cls(pnl)}">${fmt$(pnl)}</b> · ▲▼ entry, ● exit, dashed = open entry · orange VWAP, blue EMA50`;
+}
+function drawTradeTip(g, c, h) {
+  const t = h.trade, isOpen = !!t.open, pnl = isOpen ? (t.open_pnl || 0) : t.pnl;
+  const entry = isOpen ? t.entry : t.entry_price, held = isOpen ? Math.max(0, Math.round((Date.now() - new Date(t.entry_ts).getTime()) / 60000)) + " min so far" : (t.held_min + " min");
+  const lines = [
+    [`${t.worker || ""}  ${t.side === "CALL" ? "▲" : "▼"} ${t.side} ×${t.qty}` + (isOpen ? "  · OPEN" : h.kind === "entry" ? "  · entry" : "  · exit"), C.warn, "800 26px system-ui, sans-serif"],
+    [`in  ${hm(t.entry_ts)} @ $${entry.toFixed(2)}` + (t.underlying_entry ? `  (${t.ticker || bigTicker} ${t.underlying_entry.toFixed(2)})` : ""), C.text, "500 22px ui-monospace, Menlo, monospace"],
+    [isOpen ? `mark $${(t.mark || 0).toFixed(2)} · stop $${(t.stop || 0).toFixed(2)}` + (t.target ? ` · target $${t.target.toFixed(2)}` : "") : `out ${hm(t.exit_ts)} @ $${t.exit_price.toFixed(2)}` + (t.underlying_exit ? `  (${t.underlying_exit.toFixed(2)})` : ""), C.text, "500 22px ui-monospace, Menlo, monospace"],
+    [isOpen ? `held ${held}` : `${t.how} · held ${held} · ${(t.ret * 100).toFixed(1)}%`, C.text2 || C.text, "500 22px ui-monospace, Menlo, monospace"],
+    [fmt$(pnl), pnlColor(pnl), "800 30px system-ui, sans-serif"],
+  ];
+  g.save();
+  g.font = lines[0][2]; let w = 0; lines.forEach(([txt, , f]) => { g.font = f; w = Math.max(w, g.measureText(txt).width); });
+  const W = w + 36, H = 30 * lines.length + 26, x = Math.min(c.width - W - 10, Math.max(10, h.x + 18)), y = Math.max(10, Math.min(c.height - H - 10, h.y - H / 2));
+  g.fillStyle = "rgba(10,9,32,.96)"; roundRect(g, x, y, W, H, 12); g.fill(); g.strokeStyle = pnlColor(pnl); g.lineWidth = 2; g.stroke();
+  g.textAlign = "left"; lines.forEach(([txt, col, f], i) => { g.font = f; g.fillStyle = col; g.fillText(txt, x + 18, y + 36 + i * 30); });
+  g.restore();
+}
+function bigPointer(ev) {
+  const c = $("#bigCanvas"), r = c.getBoundingClientRect(), px = (ev.clientX - r.left) * c.width / r.width, py = (ev.clientY - r.top) * c.height / r.height;
+  const hit = bigHits.find((h) => Math.hypot(h.x - px, h.y - py) <= h.r + 6);
+  if (hit !== bigHover) { bigHover = hit || null; drawBig(); }
+  c.style.cursor = hit ? "pointer" : "default";
+}
+$("#bigCanvas").addEventListener("pointermove", bigPointer);
+$("#bigCanvas").addEventListener("pointerdown", bigPointer);
+$("#bigCanvas").addEventListener("pointerleave", () => { if (bigHover) { bigHover = null; drawBig(); } });
+$("#bigClose").onclick = () => { $("#chartOverlay").classList.remove("show"); bigTicker = null; bigHover = null; };
+$("#chartOverlay").onclick = (e) => { if (e.target === $("#chartOverlay")) { $("#chartOverlay").classList.remove("show"); bigTicker = null; } };
+
+// ---------- payroll overlay ----------
+function payroll() {
+  if (!last) return;
+  const days = last.days || [], ws = (last.state || {}).workers || [];
+  const total = days.reduce((a, x) => a + x.pnl, 0), green = days.filter((x) => x.pnl > 0).length;
+  const open = ws.reduce((a, w) => a + (w.open_pnl || 0), 0);
+  const best = days.length ? days.reduce((a, x) => (x.pnl > a.pnl ? x : a)) : null;
+  const byW = {}; days.forEach((d) => Object.entries(d.workers || {}).forEach(([k, v]) => (byW[k] = (byW[k] || 0) + v)));
+  const rank = Object.entries(byW).sort((a, b) => b[1] - a[1]);
+  const medals = ["👑", "🥈", "🥉"];
+  $("#payroll").innerHTML = `<div class="k">${days.length} trading days · closed trades</div><div class="big ${cls(total)}">${fmt$(total)}</div>
+    <div class="sub">${green} green · ${days.length - green} red · ${ws.length} workers${open ? ` · plus ${fmt$(open)} still open` : ""}</div>
+    <div id="pchart"></div>
+    ${best ? `<div class="best">🔥 BEST DAY ${fmt$(best.pnl)} · ${dayLabel(best.day)}</div>` : ""}
+    <div class="ws">${rank.map(([k, v], i) => `<span>${medals[i] || "·"} ${esc(k)} <b class="${cls(v)}">${fmt$(v)}</b></span>`).join("")}</div>
+    <button type="button" id="pclose">Close</button>`;
+  $("#pclose").onclick = () => $("#overlay").classList.remove("show");
+  drawChart($("#pchart"), days);
+  $("#overlay").classList.add("show");
+}
+$("#overlay").onclick = (e) => { if (e.target === $("#overlay")) $("#overlay").classList.remove("show"); };
+function drawChart(el, days) {
+  if (!days.length) { el.innerHTML = ""; return; }
+  const W = 900, H = 220, padL = 50, padR = 10, padT = 22, padB = 30, iw = W - padL - padR, ih = H - padT - padB;
+  const hi = Math.max(0, ...days.map((x) => x.pnl)), lo = Math.min(0, ...days.map((x) => x.pnl)), span = (hi - lo) || 1;
+  const y = (v) => padT + (hi - v) / span * ih, n = days.length, slot = iw / n, gap = Math.min(6, Math.max(2, slot * .25)), bw = Math.max(3, slot - gap), y0 = y(0);
+  const nice = (x) => { const p = Math.pow(10, Math.floor(Math.log10(x))); const m = x / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; }; const step = nice(span / 4);
+  let grid = "", ay = ""; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) { grid += `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}"/>`; ay += `<text x="${padL - 6}" y="${y(v) + 4}" text-anchor="end">${v === 0 ? 0 : fmt$(v).replace("+", "")}</text>`; }
+  const every = Math.ceil(n / Math.floor(iw / 44)); let bars = "", ax = "", lab = "";
+  const best = days.reduce((a, x) => (x.pnl > a.pnl ? x : a));
+  days.forEach((d, i) => { const x = padL + i * slot + gap / 2, v = d.pnl, r = Math.min(4, bw / 2), top = Math.min(y(v), y0), bot = Math.max(y(v), y0);
+    const p = v >= 0 ? `M${x},${bot} V${top + r} a${r},${r} 0 0 1 ${r},-${r} h${bw - 2 * r} a${r},${r} 0 0 1 ${r},${r} V${bot} Z` : `M${x},${top} V${bot - r} a${r},${r} 0 0 0 ${r},${r} h${bw - 2 * r} a${r},${r} 0 0 0 ${r},-${r} V${top} Z`;
+    bars += `<path d="${p}" fill="${v >= 0 ? "#2fd37a" : "#ff5a5a"}"><title>${dayLabel(d.day)} ${fmt$(v)} · ${d.trades} trades</title></path>`;
+    if (i % every === 0 || i === n - 1) ax += `<text x="${x + bw / 2}" y="${H - 10}" text-anchor="middle">${dayLabel(d.day)}</text>`;
+    if (d === best || Math.abs(v) > span * .45) lab += `<text class="lbl" x="${x + bw / 2}" y="${v >= 0 ? top - 5 : bot + 13}" text-anchor="middle">${fmt$(v)}</text>`; });
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}"><g class="grid">${grid}</g><g class="axis">${ay}${ax}</g><line x1="${padL}" x2="${W - padR}" y1="${y0}" y2="${y0}" stroke="rgba(255,255,255,.4)"/>${bars}${lab}</svg>`;
+}
+
+// ---------- moving between outside and the rooms ----------
+let tween = null;
+function flyTo(pos, target, ms = 1400) { tween = { p0: camera.position.clone(), t0: controls.target.clone(), p1: pos.clone(), t1: target.clone(), start: performance.now(), ms }; }
+function teleport(pos, target, cb) {
+  const f = $("#fade"); f.classList.add("on");
+  setTimeout(() => { tween = null; camera.position.copy(pos); controls.target.copy(target); controls.update(); if (cb) cb(); f.classList.remove("on"); }, 300);
+}
+function enter(name) {
+  const t = name === "MOMENTUM" ? { room: slow.room } : name === "TELEGRAM" ? { room: tg.room } : towers.get(name); if (!t) return;
+  const r = t.room, p = r.group.position;
+  inside = name;
+  const camPos = innerHeight > innerWidth ? new THREE.Vector3(0, 4.4, 5.9) : r.cam.pos;
+  teleport(p.clone().add(camPos), p.clone().add(r.cam.target), () => { controls.maxDistance = 9; controls.maxPolarAngle = Math.PI / 2 + 0.2; });
+  $("#exit").classList.add("show"); $("#ctl").classList.toggle("show", name !== "MOMENTUM" && name !== "TELEGRAM"); $("#help").textContent = "Inside: drag to look around the room · scroll to move closer to a monitor · 0 or the button below to go back outside";
+  if (last) applyData(last);
+}
+function leave() {
+  inside = null;
+  teleport(OVERVIEW.pos, OVERVIEW.target, () => { controls.maxDistance = 140; controls.maxPolarAngle = Math.PI / 2 - 0.03; });
+  $("#exit").classList.remove("show"); $("#ctl").classList.remove("show"); $("#help").textContent = "Drag to look · scroll to zoom · WASD / arrows to walk · Q E up/down · click a tower to go inside · click the vault for payroll · keys 1–5 jump to a worker, 0 outside";
+  if (last) applyData(last);
+}
+$("#exit").onclick = leave;
+async function control(worker, action) {
+  try { await fetch("/api/control", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ worker, action }) }); }
+  catch (e) { alert("could not reach the server"); }
+  setTimeout(poll, 1500);
+}
+$("#btnPause").onclick = () => { if (!inside) return; const w = last?.state?.workers?.find((x) => x.name === inside); control(inside, w?.paused ? "resume" : "pause"); };
+$("#btnClose").onclick = () => { if (inside && confirm(`Close ${inside}'s open position at market now?`)) control(inside, "flatten"); };
+$("#pauseAll").onclick = () => { if (confirm("Pause every bot? Open positions stay open until their own exits.")) control("all", "pause"); };
+$("#resumeAll").onclick = () => control("all", "resume");
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let downAt = null;
+renderer.domElement.addEventListener("pointerdown", (e) => { downAt = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener("pointerup", (e) => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6 || inside) return;
+  ptr.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(ptr, camera);
+  const hit = ray.intersectObjects(scene.children, true).find((h) => h.object.userData.kind);
+  if (!hit) return;
+  if (hit.object.userData.kind === "vault") payroll(); else if (hit.object.userData.kind === "slow") enter("MOMENTUM"); else if (hit.object.userData.kind === "tg") enter("TELEGRAM"); else if (hit.object.userData.kind === "board") bigChart(hit.object.userData.ticker); else if (hit.object.userData.kind === "leaderboard") payroll(); else enter(hit.object.userData.name);
+});
+const keys = new Set();
+addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT") return;
+  keys.add(e.key.toLowerCase());
+  const names = [...towers.keys()];
+  if (e.key >= "1" && e.key <= "9" && names[+e.key - 1]) enter(names[+e.key - 1]);
+  if (e.key === "0") leave();
+  if (e.key.toLowerCase() === "v") payroll();
+  if (e.key.toLowerCase() === "t") tradeCards();
+  if (e.key.toLowerCase() === "h") hisView();
+  if (e.key === "6") enter("MOMENTUM");
+  if (e.key === "7") enter("TELEGRAM");
+  if (e.key === "Escape") { $("#overlay").classList.remove("show"); $("#tradesOverlay").classList.remove("show"); $("#hisOverlay").classList.remove("show"); $("#chartOverlay").classList.remove("show"); bigTicker = null; if (inside) leave(); }
+});
+addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
+function walk(dt) {
+  if (inside) return;
+  const sp = (keys.has("shift") ? 28 : 14) * dt;
+  const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
+  const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0));
+  const mv = new THREE.Vector3();
+  if (keys.has("w") || keys.has("arrowup")) mv.add(fwd);
+  if (keys.has("s") || keys.has("arrowdown")) mv.sub(fwd);
+  if (keys.has("a") || keys.has("arrowleft")) mv.sub(right);
+  if (keys.has("d") || keys.has("arrowright")) mv.add(right);
+  if (keys.has("q")) mv.y -= 1; if (keys.has("e")) mv.y += 1;
+  if (mv.lengthSq() > 0) { mv.normalize().multiplyScalar(sp); camera.position.add(mv); controls.target.add(mv); tween = null; }
+  if (camera.position.y < 1.2) { controls.target.y += 1.2 - camera.position.y; camera.position.y = 1.2; }
+}
+
+// ---------- loop ----------
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05), t = performance.now();
+  walk(dt);
+  if (tween) { const k = Math.min(1, (t - tween.start) / tween.ms), e = k < .5 ? 2 * k * k : -1 + (4 - 2 * k) * k;
+    camera.position.lerpVectors(tween.p0, tween.p1, e); controls.target.lerpVectors(tween.t0, tween.t1, e); if (k >= 1) tween = null; }
+  towers.forEach((tw, name) => {
+    tw.beacon.rotation.z += dt * 0.6; tw.spire.rotation.y += dt;
+    // one-off shots: a bolt races up and a column grows behind it, then both fade
+    if (!tw.shot && tw.queue.length) tw.shot = { ...tw.queue.shift(), start: t };
+    if (tw.shot) {
+      const k = (t - tw.shot.start) / tw.shot.dur, rise = Math.min(1, k * 2.2);
+      tw.beam.visible = true; tw.beam.material.color.setHex(tw.shot.color);
+      tw.beam.scale.y = Math.max(0.01, rise); tw.beam.material.opacity = 0.9 * (1 - Math.max(0, (k - 0.35) / 0.65));
+      tw.bolt.visible = k < 0.5; tw.bolt.position.y = tw.top + 70 * rise; tw.bolt.material.opacity = 0.95 * (1 - k * 2);
+      if (k >= 1) { tw.shot = null; tw.bolt.visible = false; }
+    } else if (tw.inTrade) {
+      // a thin column that breathes while a position is open, in the trade's colour
+      tw.beam.visible = true; tw.beam.material.color.setHex(tw.color);
+      tw.beam.scale.y = 0.32 + 0.03 * Math.sin(t / 300); tw.beam.material.opacity = 0.28 + 0.14 * Math.sin(t / 220);
+    } else { tw.beam.visible = false; }
+    // charging: a short glow that grows and flickers faster as the signal gets closer
+    const charging = !tw.inTrade && !tw.off && tw.charge > 0.05;
+    tw.chargeBeam.visible = charging;
+    if (charging) {
+      tw.chargeBeam.material.color.setHex(tw.color);
+      tw.chargeBeam.scale.y = 1 + 11 * tw.charge;
+      tw.chargeBeam.material.opacity = 0.18 + 0.45 * tw.charge + 0.15 * Math.sin(t / (420 - 330 * tw.charge));
+    }
+    tw.beacon.material.color.setHex(tw.off ? COL.violet : tw.color);
+    tw.tiers.children.forEach((tier) => { tier.userData.core.material.color.setHex(tw.off ? COL.violet : tw.color); tier.userData.core.material.opacity = tw.inTrade ? 0.6 + 0.2 * Math.sin(t / 220) : tw.off ? 0.12 : 0.22 + 0.4 * tw.charge; });
+    tw.beacon.scale.setScalar(1 + (charging ? 0.08 * tw.charge * Math.sin(t / 150) : 0));
+    // the worker at the desk: a little head turn, and a bounce while in a trade
+    tw.room.head.rotation.y = 0.25 * Math.sin(t / 900 + tw.x);
+    tw.room.body.position.y = 0.96 + (tw.room.body.userData.inTrade ? 0.05 * Math.abs(Math.sin(t / 220)) : 0.01 * Math.sin(t / 1400));
+  });
+  dome.material.emissiveIntensity = 1.0 + 0.25 * Math.sin(t / 700);
+  cars.forEach((car) => { car.userData.a += car.userData.v * dt; const a = car.userData.a, r = car.userData.r; car.position.set(Math.cos(a) * r, 0.5, Math.sin(a) * r); car.rotation.y = -a; });
+  if (inside) { // stay inside the room
+    const r = (inside === "MOMENTUM" ? slow : inside === "TELEGRAM" ? tg : towers.get(inside)).room, p = r.group.position, b = r.bounds;
+    camera.position.x = Math.max(p.x - b.W / 2 + 0.6, Math.min(p.x + b.W / 2 - 0.6, camera.position.x));
+    camera.position.z = Math.max(p.z - b.D / 2 + 0.6, Math.min(p.z + b.D / 2 - 0.6, camera.position.z));
+    camera.position.y = Math.max(p.y + 1.0, Math.min(p.y + b.H - 0.4, camera.position.y));
+    controls.target.z = Math.max(p.z - b.D / 2 + 0.2, Math.min(p.z + b.D / 2 - 0.2, controls.target.z));
+  }
+  controls.update();
+  if (bloomOn) composer.render(); else renderer.render(scene, camera);
+  if (DEBUG && !(frameNo++ % 30)) $("#help").textContent = `debug · bloom ${bloomOn} · passes ${composer.passes.length} · calls ${renderer.info.render.calls} · dome ${dome.material.emissiveIntensity.toFixed(2)} · exposure ${renderer.toneMappingExposure} · fov ${camera.fov}`;
+}
+const DEBUG = new URLSearchParams(location.search).has("debug"); let frameNo = 0;
+addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; fitCamera(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); if (!inside && !tween) { camera.position.copy(OVERVIEW.pos); controls.target.copy(OVERVIEW.target); } });
+
+async function poll() {
+  try { const r = await fetch("/api/all", { cache: "no-store" }); applyData(await r.json()); }
+  catch (e) { $("#market").textContent = "server unreachable"; $("#market").className = "pill bad"; }
+}
+function tick() {
+  const f = (tz) => new Date().toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false });
+  $("#clock").innerHTML = `<b>${f("America/New_York")}</b> New York · <b>${f("Asia/Dubai")}</b> Dubai`;
+}
+tick(); setInterval(tick, 15000); setTimeout(fitCamera, 50); addEventListener("orientationchange", () => setTimeout(fitCamera, 300));
+await poll(); setInterval(poll, 2000);
+$("#loading").remove();
+{ const q = new URLSearchParams(location.search); const v = q.get("visit"); if (v && (towers.has(v) || v === "MOMENTUM" || v === "TELEGRAM")) enter(v);
+  if (q.get("show") === "his") hisView();
+  if (q.get("big")) bigChart(q.get("big"));
+  if (q.get("test") === "shoot") { let i = 0; towers.forEach((t) => shoot(t, [COL.good, COL.bad, COL.warn, COL.good, COL.violet][i++ % 5], 30000)); } }
+animate();
+</script>
+</body>
+</html>
