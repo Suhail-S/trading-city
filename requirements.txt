@@ -1,0 +1,6 @@
+alpaca-py>=0.33
+tzdata
+telethon>=1.40
+trading-ig>=0.0.22
+munch
+anthropic>=1.0   # the call reviewer (tradingcity/reviewer.py)
