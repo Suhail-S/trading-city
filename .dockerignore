@@ -1,0 +1,10 @@
+# only tradingcity/, dashboard/, config/ and requirements.txt go into the image
+data/
+reports/
+research_notes/
+grids/
+tests/
+.git/
+**/__pycache__/
+*.md
+.env*

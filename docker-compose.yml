@@ -1,0 +1,76 @@
+services:
+  # The five workers trading the Alpaca paper account during US market hours.
+  bots:
+    build: .
+    container_name: trading-city-bots
+    env_file: .env
+    environment:
+      - DATA_DIR=/data/live
+    volumes:
+      - ./data:/data
+      - ./config:/app/config:ro
+    restart: unless-stopped
+
+  # The slow bot: dual momentum on ETFs, one decision a month, $MOMENTUM_CAPITAL slice of the paper account.
+  momentum:
+    build: .
+    container_name: trading-city-momentum
+    command: ["python", "-m", "tradingcity.momentum", "live"]
+    env_file: .env
+    environment:
+      - MOMENTUM_DIR=/data/momentum
+      - MOMENTUM_CAPITAL=${MOMENTUM_CAPITAL:-5000}
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
+
+  # The Telegram signal follower: reads a gold-signal channel and paper-trades each call in its own ledger.
+  # Needs TG_API_ID / TG_API_HASH in .env (my.telegram.org) and a one-time login; see README "Telegram follower".
+  telegram:
+    build: .
+    container_name: trading-city-telegram
+    command: ["python", "-m", "tradingcity.goldbot", "live"]
+    env_file: .env
+    environment:
+      - TG_DIR=/data/telegram
+    volumes:
+      - ./data:/data
+      - ./tradingcity:/app/tradingcity:ro   # code mounted, not baked: a deploy is `docker compose restart telegram`, no build
+    profiles: ["telegram"]
+    restart: unless-stopped
+
+  # Tailscale node "city": the phone reaches the dashboard from anywhere through it (README →
+  # "Away from home"). The dashboard shares this network namespace, so the only thing reachable
+  # through Tailscale is the dashboard on port 80, nothing else on the server. Login state lives
+  # in ./data/tailscale and survives rebuilds. Same recipe as the medicine stack.
+  tailscale:
+    image: tailscale/tailscale:latest
+    container_name: trading-city-tailscale
+    hostname: city
+    ports:
+      - "${DASH_PORT:-8090}:80"     # the LAN still reaches the dashboard directly
+    volumes:
+      - ./data/tailscale:/var/lib/tailscale
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    # plain tailscaled (the image's start-up script re-runs the login every minute and invalidates
+    # the link). First login: docker compose exec tailscale tailscale up --hostname=city --accept-dns=false
+    command: tailscaled --state=/var/lib/tailscale/tailscaled.state --socket=/var/run/tailscale/tailscaled.sock
+    restart: unless-stopped
+
+  # The dashboard: http://<server>:8090 on the Wi-Fi, http://city.home through Tailscale.
+  dashboard:
+    build: .
+    container_name: trading-city-dashboard
+    command: ["python", "-m", "tradingcity.server"]
+    network_mode: service:tailscale
+    environment:
+      - DATA_DIR=/data/live
+      - PORT=80
+    volumes:
+      - ./data:/data
+    depends_on:
+      - tailscale
+    restart: unless-stopped
