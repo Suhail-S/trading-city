@@ -8,6 +8,15 @@ results, the trade list and the running tape.
 **This trades a paper account only.** The point is to find out, over a month or more, whether
 the rules hold up before any real money is involved.
 
+## Screenshots
+
+From a one-month replay on synthetic (random-walk) bars, so the numbers show the plumbing, not a result.
+
+| | |
+|---|---|
+| ![City view](docs/screenshots/city.png)<br>The city: one tower per worker, the vault in the middle | ![Inside a worker](docs/screenshots/worker.png)<br>Inside a tower: signal scanner, trade log, performance |
+| ![Trades](docs/screenshots/trades.png)<br>Every trade with entry, exit and how it closed | ![Flat view](docs/screenshots/flat.png)<br>The flat dashboard: vault, workers, daily results |
+
 ## The rules it implements
 
 | worker    | ticker | entry rule                                                       | side        |
@@ -34,6 +43,15 @@ Bars arrive from Alpaca's trade stream (`tradingcity/stream.py`): each 1-minute 
 the trades and handed to the workers within about a second of the minute ending, instead of being
 polled a few seconds later. Polling remains as the fallback whenever the stream is quiet for 90 s.
 Stops and trails are checked against a fresh option quote every 2 seconds while a trade is open.
+
+## Install
+
+```sh
+git clone https://github.com/Suhail-S/trading-city.git && cd trading-city
+```
+
+- **Replay and dashboard:** Python 3.11 or newer, no packages needed.
+- **Live paper trading:** Docker with the Compose plugin (or `pip install -r requirements.txt`) and a free Alpaca paper account.
 
 ## 1. Replay a month first (no account needed for synthetic data)
 
